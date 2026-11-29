@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -67,6 +68,310 @@ void main() {
   tearDown(() async {
     await database.close();
   });
+
+  test('measures existing remote-first catalog load baseline', () async {
+    await vault.cacheValue(_user, 'sale-products-server:branch-1', {
+      'rows': [_serverProduct('Cached product')],
+      'applied_local_sale_ids': <String>[],
+    });
+    var rpcCount = 0;
+    var barcodeCount = 0;
+    final client = SupabaseClient(
+      'http://localhost:54321',
+      'test-publishable-key',
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/rest/v1/rpc/employee_available_products') {
+          rpcCount++;
+          await Future<void>.delayed(const Duration(milliseconds: 120));
+          return http.Response(
+            jsonEncode([_serverProduct('Fresh product')]),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }
+        if (request.url.path == '/rest/v1/product_barcodes') {
+          barcodeCount++;
+          return http.Response(
+            '[]',
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }
+        throw StateError('Unexpected request: ${request.url}');
+      }),
+    );
+    final repository = SaleRepository(
+      database: database,
+      vault: vault,
+      client: client,
+      backendHealthCheck: BackendHealthCheck(
+        supabaseUrl: '',
+        publishableKey: '',
+      ),
+    );
+
+    final stopwatch = Stopwatch()..start();
+    final products = await repository.loadProducts(_user, 'branch-1');
+    stopwatch.stop();
+
+    expect(products.single.name, 'Fresh product');
+    expect(rpcCount, 1);
+    expect(barcodeCount, 1);
+    // This controlled delay records the old blocking path without asserting
+    // machine-specific wall-clock timing.
+    // ignore: avoid_print
+    print(
+      'POS catalog baseline remote-first: ${stopwatch.elapsedMilliseconds} ms; '
+      '${rpcCount + barcodeCount} remote requests.',
+    );
+  });
+
+  test('cached catalog is usable while the existing remote refresh is pending', () async {
+    await vault.cacheValue(_user, 'sale-products-server:branch-1', {
+      'rows': [_serverProduct('Cached product')],
+      'applied_local_sale_ids': <String>[],
+    });
+    final rpcStarted = Completer<void>();
+    final releaseRpc = Completer<void>();
+    var rpcCount = 0;
+    var barcodeCount = 0;
+    final client = SupabaseClient(
+      'http://localhost:54321',
+      'test-publishable-key',
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/rest/v1/rpc/employee_available_products') {
+          rpcCount++;
+          rpcStarted.complete();
+          await releaseRpc.future;
+          await Future<void>.delayed(const Duration(milliseconds: 120));
+          return http.Response(
+            jsonEncode([_serverProduct('Fresh product')]),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }
+        if (request.url.path == '/rest/v1/product_barcodes') {
+          barcodeCount++;
+          return http.Response(
+            '[]',
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }
+        throw StateError('Unexpected request: ${request.url}');
+      }),
+    );
+    final repository = SaleRepository(
+      database: database,
+      vault: vault,
+      client: client,
+      backendHealthCheck: BackendHealthCheck(
+        supabaseUrl: '',
+        publishableKey: '',
+      ),
+    );
+
+    final refreshClock = Stopwatch()..start();
+    var refreshCompleted = false;
+    final refresh = repository.loadProducts(_user, 'branch-1')
+      ..then((_) => refreshCompleted = true);
+    await rpcStarted.future;
+    final localClock = Stopwatch()..start();
+    final local = await repository.loadCachedProductsIfAvailable(
+      _user,
+      'branch-1',
+    );
+    localClock.stop();
+    expect(local?.single.name, 'Cached product');
+    expect(refreshCompleted, isFalse);
+    expect(rpcCount, 1);
+
+    releaseRpc.complete();
+    final refreshed = await refresh;
+    refreshClock.stop();
+    expect(refreshed.single.name, 'Fresh product');
+    expect(rpcCount, 1);
+    expect(barcodeCount, 1);
+    // ignore: avoid_print
+    print(
+      'POS catalog local-first mock: usable in ${localClock.elapsedMilliseconds} ms; '
+      'background refresh ${refreshClock.elapsedMilliseconds} ms; '
+      '${rpcCount + barcodeCount} remote requests.',
+    );
+  });
+
+  test('no cache preserves the existing online catalog loading path', () async {
+    final client = SupabaseClient(
+      'http://localhost:54321',
+      'test-publishable-key',
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/rest/v1/rpc/employee_available_products') {
+          return http.Response(
+            jsonEncode([_serverProduct('Online product')]),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }
+        if (request.url.path == '/rest/v1/product_barcodes') {
+          return http.Response(
+            '[]',
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }
+        throw StateError('Unexpected request: ${request.url}');
+      }),
+    );
+    final repository = SaleRepository(
+      database: database,
+      vault: vault,
+      client: client,
+      backendHealthCheck: BackendHealthCheck(
+        supabaseUrl: '',
+        publishableKey: '',
+      ),
+    );
+
+    expect(
+      await repository.loadCachedProductsIfAvailable(_user, 'branch-1'),
+      isNull,
+    );
+    expect(
+      (await repository.loadProducts(_user, 'branch-1')).single.name,
+      'Online product',
+    );
+  });
+
+  test('remote refresh failure preserves a valid offline catalog', () async {
+    await vault.cacheValue(_user, 'sale-products-server:branch-1', {
+      'rows': [_serverProduct('Cached product')],
+      'applied_local_sale_ids': <String>[],
+    });
+    final client = SupabaseClient(
+      'http://localhost:54321',
+      'test-publishable-key',
+      httpClient: MockClient((request) async {
+        throw const SocketException('network is unreachable');
+      }),
+    );
+    final repository = SaleRepository(
+      database: database,
+      vault: vault,
+      client: client,
+      backendHealthCheck: BackendHealthCheck(
+        supabaseUrl: '',
+        publishableKey: '',
+      ),
+    );
+
+    expect(
+      (await repository.loadProducts(_user, 'branch-1')).single.name,
+      'Cached product',
+    );
+  });
+
+  test(
+    'authorization failures do not fall back as offline refresh failures',
+    () async {
+      await vault.cacheValue(_user, 'sale-products-server:branch-1', {
+        'rows': [_serverProduct('Cached product')],
+        'applied_local_sale_ids': <String>[],
+      });
+      final client = SupabaseClient(
+        'http://localhost:54321',
+        'test-publishable-key',
+        httpClient: MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'code': 'PGRST301',
+              'message': 'JWT verification failed',
+              'details': null,
+              'hint': null,
+            }),
+            401,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }),
+      );
+      final repository = SaleRepository(
+        database: database,
+        vault: vault,
+        client: client,
+        backendHealthCheck: BackendHealthCheck(
+          supabaseUrl: '',
+          publishableKey: '',
+        ),
+      );
+
+      await expectLater(
+        repository.loadProducts(_user, 'branch-1'),
+        throwsA(
+          isA<PostgrestException>().having(
+            isCatalogAuthorizationError,
+            'authorization error classification',
+            isTrue,
+          ),
+        ),
+      );
+      expect(
+        (await repository.loadCachedProductsIfAvailable(
+          _user,
+          'branch-1',
+        ))?.single.name,
+        'Cached product',
+      );
+    },
+  );
+
+  test(
+    'successful empty catalog refresh removes stale cached products',
+    () async {
+      await vault.cacheValue(_user, 'sale-products-server:branch-1', {
+        'rows': [_serverProduct('No longer available')],
+        'applied_local_sale_ids': <String>[],
+      });
+      final client = SupabaseClient(
+        'http://localhost:54321',
+        'test-publishable-key',
+        httpClient: MockClient((request) async {
+          if (request.url.path == '/rest/v1/rpc/employee_available_products') {
+            return http.Response(
+              '[]',
+              200,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            );
+          }
+          throw StateError('No barcode request expected: ${request.url}');
+        }),
+      );
+      final repository = SaleRepository(
+        database: database,
+        vault: vault,
+        client: client,
+        backendHealthCheck: BackendHealthCheck(
+          supabaseUrl: '',
+          publishableKey: '',
+        ),
+      );
+
+      expect(await repository.loadProducts(_user, 'branch-1'), isEmpty);
+      expect(
+        await vault.readCachedValue<List<dynamic>>(
+          _user,
+          'sale-products:branch-1',
+        ),
+        isEmpty,
+      );
+    },
+  );
 
   test(
     'shares equivalent in-flight requests but allows a later fresh request',

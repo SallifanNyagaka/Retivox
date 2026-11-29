@@ -59,6 +59,8 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
   Timer? _syncTimer;
   Timer? _draftSaveTimer;
   final Set<String> _restoredDraftBranches = {};
+  final GlobalKey _cartSectionKey = GlobalKey();
+  int _catalogLoadGeneration = 0;
 
   String? _branchId;
   String _search = '';
@@ -69,6 +71,8 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
   String? _catalogError;
   String? _actionError;
   bool _isLoadingCatalog = false;
+  bool _isRefreshingCatalog = false;
+  bool _catalogAccessDenied = false;
   bool _isSyncing = false;
   bool _isSavingSale = false;
   bool _handlingBarcode = false;
@@ -269,31 +273,106 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
   Future<void> _loadBranchData() async {
     final branchId = _branchId;
     if (branchId == null) return;
+    final generation = ++_catalogLoadGeneration;
     setState(() {
-      _isLoadingCatalog = true;
+      _isLoadingCatalog = _products.isEmpty;
       _catalogError = null;
     });
+    try {
+      final cachedProducts = await widget.repository
+          .loadCachedProductsIfAvailable(widget.user, branchId);
+      if (!_isCurrentCatalogLoad(generation, branchId)) return;
+      if (cachedProducts != null) {
+        final updatedAt = await widget.repository.productCatalogUpdatedAt(
+          widget.user,
+          branchId,
+        );
+        if (!_isCurrentCatalogLoad(generation, branchId)) return;
+        setState(() {
+          _products = cachedProducts;
+          _catalogUpdatedAt = updatedAt;
+          _isLoadingCatalog = false;
+          _isRefreshingCatalog = true;
+          _catalogError = null;
+        });
+        _reconcileCartWithCatalog(cachedProducts);
+        await _restoreDraft(branchId, cachedProducts);
+        if (_isCurrentCatalogLoad(generation, branchId)) {
+          unawaited(_refreshCatalogInBackground(branchId, generation));
+        }
+        return;
+      }
+
+      final products = await widget.repository.loadProducts(
+        widget.user,
+        branchId,
+      );
+      if (!_isCurrentCatalogLoad(generation, branchId)) return;
+      final updatedAt = await widget.repository.productCatalogUpdatedAt(
+        widget.user,
+        branchId,
+      );
+      if (!_isCurrentCatalogLoad(generation, branchId)) return;
+      setState(() {
+        _products = products;
+        _catalogUpdatedAt = updatedAt;
+        _isLoadingCatalog = false;
+        _catalogError = null;
+        _catalogAccessDenied = false;
+      });
+      _reconcileCartWithCatalog(products);
+      await _restoreDraft(branchId, products);
+    } catch (error) {
+      if (_isCurrentCatalogLoad(generation, branchId)) {
+        setState(() {
+          _catalogError = error.toString();
+          _catalogAccessDenied = isCatalogAuthorizationError(error);
+        });
+      }
+    } finally {
+      if (_isCurrentCatalogLoad(generation, branchId)) {
+        setState(() => _isLoadingCatalog = false);
+      }
+      await _loadSales();
+    }
+  }
+
+  bool _isCurrentCatalogLoad(int generation, String branchId) =>
+      mounted && generation == _catalogLoadGeneration && branchId == _branchId;
+
+  Future<void> _refreshCatalogInBackground(
+    String branchId,
+    int generation,
+  ) async {
     try {
       final products = await widget.repository.loadProducts(
         widget.user,
         branchId,
       );
+      if (!_isCurrentCatalogLoad(generation, branchId)) return;
       final updatedAt = await widget.repository.productCatalogUpdatedAt(
         widget.user,
         branchId,
       );
-      if (mounted && branchId == _branchId) {
-        setState(() {
-          _products = products;
-          _catalogUpdatedAt = updatedAt;
-        });
-        await _restoreDraft(branchId, products);
-      }
+      if (!_isCurrentCatalogLoad(generation, branchId)) return;
+      setState(() {
+        _products = products;
+        _catalogUpdatedAt = updatedAt;
+        _catalogError = null;
+        _catalogAccessDenied = false;
+        if (!_isSavingSale) _reconcileCartWithCatalog(products);
+      });
     } catch (error) {
-      if (mounted) setState(() => _catalogError = error.toString());
+      if (_isCurrentCatalogLoad(generation, branchId)) {
+        setState(() {
+          _catalogError = error.toString();
+          _catalogAccessDenied = isCatalogAuthorizationError(error);
+        });
+      }
     } finally {
-      if (mounted) setState(() => _isLoadingCatalog = false);
-      await _loadSales();
+      if (_isCurrentCatalogLoad(generation, branchId)) {
+        setState(() => _isRefreshingCatalog = false);
+      }
     }
   }
 
@@ -330,6 +409,7 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
 
   Future<void> _changeBranch(String? branchId) async {
     if (branchId == null || branchId == _branchId) return;
+    _catalogLoadGeneration++;
     _draftSaveTimer?.cancel();
     await _saveDraftNow();
     if (!mounted) return;
@@ -337,6 +417,7 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
       _branchId = branchId;
       _products = [];
       _catalogUpdatedAt = null;
+      _isRefreshingCatalog = false;
       _cart.clear();
       _actionError = null;
     });
@@ -422,6 +503,7 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
         _cart
           ..clear()
           ..addAll(restoredCart);
+        _reconcileCartWithCatalog(products);
         _paymentMethod = (draft['paymentMethod'] as String?) ?? 'cash';
         _isCredit = draft['isCredit'] == true;
         _activeTab = draft['activeTab'] == 'damaged' ? 'damaged' : 'normal';
@@ -445,10 +527,85 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
     }
   }
 
+  void _reconcileCartWithCatalog(Iterable<SaleProduct> products) {
+    for (final line in _cart) {
+      final previousProduct = line.product;
+      final previousUom = line.uom;
+      final existingPreviousUnitPrice = line.previousUnitPrice;
+      final validation = revalidateSaleCartLine(
+        products: products,
+        optionId: line.product.optionId,
+        uomId: line.uom['id']?.toString() ?? '',
+        quantity: line.quantity,
+        currentSubtotal: line.total,
+      );
+      if (validation.product != null) line.product = validation.product!;
+      if (validation.uom != null) line.uom = validation.uom!;
+      line.productUnavailable = validation.productUnavailable;
+      line.uomUnavailable = validation.uomUnavailable;
+      line.priceUnavailable = validation.priceUnavailable;
+      line.quantityInvalid = validation.quantityInvalid;
+      line.stockInsufficient = validation.stockInsufficient;
+      if (validation.priceChanged) {
+        line.pendingPriceSubtotal = validation.updatedSubtotal;
+        line.previousUnitPrice =
+            existingPreviousUnitPrice ??
+            previousProduct.previewPrice(1, previousUom);
+        line.updatedUnitPrice = line.product.previewPrice(1, line.uom);
+      } else {
+        line.pendingPriceSubtotal = null;
+        line.previousUnitPrice = null;
+        line.updatedUnitPrice = null;
+      }
+    }
+  }
+
+  bool get _hasUnresolvedCartChanges => _cart.any((line) => !line.canCheckout);
+
+  void _reviewCart() {
+    final target = _cartSectionKey.currentContext;
+    if (target != null) {
+      unawaited(
+        Scrollable.ensureVisible(
+          target,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        ),
+      );
+    }
+  }
+
+  void _acceptUpdatedPrice(_CartLine line) {
+    final updatedSubtotal = line.pendingPriceSubtotal;
+    if (updatedSubtotal == null ||
+        line.productUnavailable ||
+        line.uomUnavailable ||
+        line.priceUnavailable ||
+        line.quantityInvalid) {
+      return;
+    }
+    setState(() {
+      line.total = updatedSubtotal;
+      line.pendingPriceSubtotal = null;
+      line.previousUnitPrice = null;
+      line.updatedUnitPrice = null;
+    });
+    _scheduleDraftSave();
+  }
+
+  void _removeCartLine(_CartLine line) {
+    setState(() => _cart.remove(line));
+    _scheduleDraftSave();
+  }
+
   Future<bool> _addProduct(
     SaleProduct product, {
     bool protectExternalScannerInput = false,
   }) async {
+    if (_catalogAccessDenied) {
+      _showMessage('Sign in online to refresh this account’s product access.');
+      return false;
+    }
     if (product.availableBaseQuantity <= 0) {
       _showMessage('No stock is currently available for ${product.name}.');
       return false;
@@ -468,17 +625,50 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
     );
     if (selection == null || !mounted) return false;
 
-    final uomId = selection.uom['id'] as String?;
-    final key = '${product.optionId}:$uomId';
+    final validation = revalidateSaleCartLine(
+      products: _products,
+      optionId: product.optionId,
+      uomId: selection.uom['id']?.toString() ?? '',
+      quantity: selection.quantity,
+      currentSubtotal: selection.total,
+    );
+    if (validation.productUnavailable || validation.uomUnavailable) {
+      _showMessage('This product or sale unit is no longer available.');
+      return false;
+    }
+    if (validation.priceChanged) {
+      _showMessage(
+        'The price changed while this product was open. Review its current price and add it again.',
+      );
+      return false;
+    }
+    if (!validation.canCheckout) {
+      _showMessage(
+        validation.stockInsufficient
+            ? 'Available stock changed. Choose a lower quantity or remove this product.'
+            : 'This product no longer has a valid price for the selected quantity.',
+      );
+      return false;
+    }
+    final selectedProduct = validation.product!;
+    final selectedUom = validation.uom!;
+
+    final uomId = selectedUom['id'] as String?;
+    final key = '${selectedProduct.optionId}:$uomId';
     final existingIndex = _cart.indexWhere((line) => line.key == key);
+    if (existingIndex >= 0 &&
+        _cart[existingIndex].pendingPriceSubtotal != null) {
+      _showMessage('Confirm or remove the updated price before adding more.');
+      return false;
+    }
 
     if (existingIndex < 0) {
       setState(
         () => _cart.add(
           _CartLine(
             key: key,
-            product: product,
-            uom: selection.uom,
+            product: selectedProduct,
+            uom: selectedUom,
             quantity: selection.quantity,
             total: selection.total,
           ),
@@ -490,10 +680,10 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
 
     final existing = _cart[existingIndex];
     final newQuantity = existing.quantity + selection.quantity;
-    final available = product.availableBaseQuantity;
+    final available = selectedProduct.availableBaseQuantity;
     final baseQuantity =
-        newQuantity * _number(selection.uom['conversionFactor'], fallback: 1);
-    final price = product.previewPrice(newQuantity, selection.uom);
+        newQuantity * _number(selectedUom['conversionFactor'], fallback: 1);
+    final price = selectedProduct.previewPrice(newQuantity, selectedUom);
 
     if (baseQuantity > available || price == null) {
       _showMessage(
@@ -686,6 +876,16 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
   }
 
   void _changeCartQuantity(_CartLine line, double nextQuantity) {
+    if (line.pendingPriceSubtotal != null) {
+      _showMessage('Confirm the updated price before changing this quantity.');
+      return;
+    }
+    if (line.productUnavailable ||
+        line.uomUnavailable ||
+        line.priceUnavailable) {
+      _showMessage('Remove this unavailable item before continuing.');
+      return;
+    }
     if (nextQuantity <= 0) {
       setState(() => _cart.remove(line));
       _scheduleDraftSave();
@@ -709,13 +909,29 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
     setState(() {
       line.quantity = nextQuantity;
       line.total = price;
+      _reconcileCartWithCatalog(_products);
     });
     _scheduleDraftSave();
+  }
+
+  bool _reconcileAndValidateCart() {
+    setState(() => _reconcileCartWithCatalog(_products));
+    if (_catalogAccessDenied) {
+      _showMessage('Sign in online to refresh this account’s product access.');
+      return false;
+    }
+    if (_hasUnresolvedCartChanges) {
+      _reviewCart();
+      _showMessage('Review the highlighted cart items before completing sale.');
+      return false;
+    }
+    return true;
   }
 
   Future<void> _checkout() async {
     final branchId = _branchId;
     if (branchId == null || _cart.isEmpty) return;
+    if (!_reconcileAndValidateCart()) return;
     final checkoutPaymentMethod = _paymentMethod;
 
     final onlineOnlyMethod = !{
@@ -728,6 +944,7 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
       );
       return;
     }
+    if (!mounted || !_reconcileAndValidateCart()) return;
 
     final mpesaRef = _mpesaReferenceController.text.trim();
     final amountPaid = _isCredit
@@ -1281,6 +1498,95 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
       ? value.toInt().toString()
       : value.toStringAsFixed(2);
 
+  Widget _buildCartLineNotice(_CartLine line, Color textMuted) {
+    final messages = <String>[];
+    if (line.productUnavailable) {
+      messages.add('This product is no longer available in this branch.');
+    }
+    if (line.uomUnavailable) {
+      messages.add('The selected sale unit is no longer available.');
+    }
+    if (line.priceUnavailable) {
+      messages.add('No current price is available for this quantity.');
+    }
+    if (line.quantityInvalid) {
+      messages.add('The selected unit no longer converts to a valid quantity.');
+    }
+    if (line.stockInsufficient) {
+      final requestedBase =
+          line.quantity * _number(line.uom['conversionFactor'], fallback: 1);
+      messages.add(
+        'Available: ${_quantityText(line.product.availableBaseQuantity)} base units; '
+        'requested: ${_quantityText(requestedBase)}. Reduce quantity or remove the item.',
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFFDE68A)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (line.pendingPriceSubtotal case final updatedSubtotal?) ...[
+            Text(
+              'Price changed: ${line.previousUnitPrice == null ? 'unit price' : _formatMoney(line.previousUnitPrice!)} '
+              '→ ${line.updatedUnitPrice == null ? 'updated price' : _formatMoney(line.updatedUnitPrice!)}. '
+              'Subtotal: ${_formatMoney(line.total)} → ${_formatMoney(updatedSubtotal)}.',
+              style: const TextStyle(
+                color: Color(0xFF92400E),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                TextButton(
+                  onPressed:
+                      line.productUnavailable ||
+                          line.uomUnavailable ||
+                          line.priceUnavailable ||
+                          line.quantityInvalid
+                      ? null
+                      : () => _acceptUpdatedPrice(line),
+                  child: const Text('Accept updated price'),
+                ),
+                TextButton(
+                  onPressed: () => _removeCartLine(line),
+                  child: const Text('Remove item'),
+                ),
+              ],
+            ),
+          ],
+          for (final message in messages)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                message,
+                style: TextStyle(
+                  color: const Color(0xFF92400E),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          if (line.pendingPriceSubtotal == null && messages.isEmpty)
+            Text(
+              'This item needs review before checkout.',
+              style: TextStyle(color: textMuted, fontSize: 12),
+            ),
+        ],
+      ),
+    );
+  }
+
   double _number(Object? value, {double fallback = 0}) {
     final parsed = double.tryParse(value?.toString() ?? '');
     return parsed != null && parsed.isFinite ? parsed : fallback;
@@ -1562,9 +1868,13 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
                                             ? 'Ready to scan a product barcode...'
                                             : 'Search name / SKU or scan barcode...',
                                         isDense: true,
-                                        suffixText: _catalogUpdatedAt != null
-                                            ? 'Updated ${DateFormat.jm().format(_catalogUpdatedAt!)}'
-                                            : null,
+                                        suffixText: _isRefreshingCatalog
+                                            ? _catalogUpdatedAt == null
+                                                  ? 'Refreshing catalog…'
+                                                  : 'Refreshing · Updated ${DateFormat.jm().format(_catalogUpdatedAt!)}'
+                                            : _catalogUpdatedAt == null
+                                            ? null
+                                            : 'Updated ${DateFormat.jm().format(_catalogUpdatedAt!)}',
                                         suffixStyle: TextStyle(
                                           fontSize: 11,
                                           color: textMuted,
@@ -1753,6 +2063,7 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
 
                               // Current Cart Table Card
                               RetivoxCard(
+                                key: _cartSectionKey,
                                 padding: RetivoxCardPadding.md,
                                 child: Column(
                                   crossAxisAlignment:
@@ -1778,6 +2089,49 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
                                             )
                                           : null,
                                     ),
+                                    if (_hasUnresolvedCartChanges)
+                                      Container(
+                                        margin: const EdgeInsets.only(
+                                          bottom: 10,
+                                        ),
+                                        padding: const EdgeInsets.all(10),
+                                        decoration: BoxDecoration(
+                                          color: isDark
+                                              ? const Color(0xFF422006)
+                                              : const Color(0xFFFFFBEB),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                          border: Border.all(
+                                            color: isDark
+                                                ? const Color(0xFF92400E)
+                                                : const Color(0xFFFDE68A),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.warning_amber_rounded,
+                                              color: RetivoxTheme.accent,
+                                              size: 18,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                'Review ${_cart.where((line) => line.hasUnresolvedChanges).length} cart item(s) before checkout.',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: textPrimary,
+                                                ),
+                                              ),
+                                            ),
+                                            TextButton(
+                                              onPressed: _reviewCart,
+                                              child: const Text('Review cart'),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                     if (_cart.isEmpty)
                                       Padding(
                                         padding: const EdgeInsets.symmetric(
@@ -1897,6 +2251,8 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
                                             ],
                                           ),
                                         ),
+                                        if (line.hasUnresolvedChanges)
+                                          _buildCartLineNotice(line, textMuted),
                                       ],
                                   ],
                                 ),
@@ -2226,14 +2582,17 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
                                       ),
                                     ],
 
-                                    SwitchListTile.adaptive(
-                                      contentPadding: EdgeInsets.zero,
-                                      title: const Text('Credit sale'),
-                                      value: _isCredit,
-                                      onChanged: (value) {
-                                        setState(() => _isCredit = value);
-                                        _scheduleDraftSave();
-                                      },
+                                    Material(
+                                      type: MaterialType.transparency,
+                                      child: SwitchListTile.adaptive(
+                                        contentPadding: EdgeInsets.zero,
+                                        title: const Text('Credit sale'),
+                                        value: _isCredit,
+                                        onChanged: (value) {
+                                          setState(() => _isCredit = value);
+                                          _scheduleDraftSave();
+                                        },
+                                      ),
                                     ),
                                     if (_isCredit) ...[
                                       TextField(
@@ -2358,7 +2717,11 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
                                       ),
                                       variant: RetivoxButtonVariant.primary,
                                       isLoading: _isSavingSale,
-                                      onPressed: _cart.isEmpty || _isSavingSale
+                                      onPressed:
+                                          _cart.isEmpty ||
+                                              _isSavingSale ||
+                                              _hasUnresolvedCartChanges ||
+                                              _catalogAccessDenied
                                           ? null
                                           : _checkout,
                                     ),
@@ -2822,10 +3185,30 @@ class _CartLine {
   });
 
   final String key;
-  final SaleProduct product;
-  final Map<String, dynamic> uom;
+  SaleProduct product;
+  Map<String, dynamic> uom;
   double quantity;
   double total;
+  double? pendingPriceSubtotal;
+  double? previousUnitPrice;
+  double? updatedUnitPrice;
+  bool productUnavailable = false;
+  bool uomUnavailable = false;
+  bool priceUnavailable = false;
+  bool quantityInvalid = false;
+  bool stockInsufficient = false;
+
+  bool get hasAvailabilityIssue =>
+      productUnavailable ||
+      uomUnavailable ||
+      priceUnavailable ||
+      quantityInvalid ||
+      stockInsufficient;
+
+  bool get hasUnresolvedChanges =>
+      hasAvailabilityIssue || pendingPriceSubtotal != null;
+
+  bool get canCheckout => !hasUnresolvedChanges;
 
   Map<String, dynamic> toJson() => {
     'productId': product.productId,

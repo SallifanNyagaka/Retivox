@@ -80,6 +80,112 @@ void main() {
     });
   });
 
+  group('revalidateSaleCartLine', () {
+    final original = product(method: 'fixed_price', options: const []);
+
+    test('unchanged price and sufficient stock do not require review', () {
+      final validation = revalidateSaleCartLine(
+        products: [original],
+        optionId: original.optionId,
+        uomId: 'unit-id',
+        quantity: 2,
+        currentSubtotal: 20,
+      );
+
+      expect(validation.canCheckout, isTrue);
+      expect(validation.priceChanged, isFalse);
+      expect(validation.stockInsufficient, isFalse);
+      expect(validation.updatedSubtotal, 20);
+    });
+
+    test(
+      'price change requires cashier confirmation and returns new subtotal',
+      () {
+        final updated = SaleProduct.fromCachedJson({
+          ...original.toJson(),
+          'selling_price': 12,
+        });
+        final validation = revalidateSaleCartLine(
+          products: [updated],
+          optionId: original.optionId,
+          uomId: 'unit-id',
+          quantity: 2,
+          currentSubtotal: 20,
+        );
+
+        expect(validation.priceChanged, isTrue);
+        expect(validation.updatedSubtotal, 24);
+        expect(validation.canCheckout, isFalse);
+      },
+    );
+
+    test(
+      'a newer price after an earlier confirmation requires review again',
+      () {
+        final updatedAgain = SaleProduct.fromCachedJson({
+          ...original.toJson(),
+          'selling_price': 13,
+        });
+        final validation = revalidateSaleCartLine(
+          products: [updatedAgain],
+          optionId: original.optionId,
+          uomId: 'unit-id',
+          quantity: 2,
+          currentSubtotal: 24,
+        );
+
+        expect(validation.priceChanged, isTrue);
+        expect(validation.updatedSubtotal, 26);
+        expect(validation.canCheckout, isFalse);
+      },
+    );
+
+    test('reduced stock blocks quantity until it is adjusted or removed', () {
+      final reduced = SaleProduct.fromCachedJson({
+        ...original.toJson(),
+        'base_quantity_on_hand': 1,
+        'quantity_on_hand': 1,
+      });
+      final validation = revalidateSaleCartLine(
+        products: [reduced],
+        optionId: original.optionId,
+        uomId: 'unit-id',
+        quantity: 2,
+        currentSubtotal: 20,
+      );
+
+      expect(validation.stockInsufficient, isTrue);
+      expect(validation.priceChanged, isFalse);
+      expect(validation.canCheckout, isFalse);
+    });
+
+    test('unavailable products and removed sale units block checkout', () {
+      final unavailable = revalidateSaleCartLine(
+        products: const [],
+        optionId: original.optionId,
+        uomId: 'unit-id',
+        quantity: 1,
+        currentSubtotal: 10,
+      );
+      final changedUnits = SaleProduct.fromCachedJson({
+        ...original.toJson(),
+        'uom_options': const [],
+      });
+      final removedUnit = revalidateSaleCartLine(
+        products: [changedUnits],
+        optionId: original.optionId,
+        uomId: 'unit-id',
+        quantity: 1,
+        currentSubtotal: 10,
+      );
+
+      expect(unavailable.productUnavailable, isTrue);
+      expect(unavailable.canCheckout, isFalse);
+      expect(removedUnit.uomUnavailable, isTrue);
+      expect(removedUnit.canCheckout, isFalse);
+    });
+  });
+
   group('applyLocalSaleQuantities', () {
     test('deducts pending sale quantities using the saved UOM conversion', () {
       final serverRow = product(
