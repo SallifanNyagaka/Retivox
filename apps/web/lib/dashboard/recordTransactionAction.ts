@@ -30,6 +30,8 @@ type SubmittedLineItem = {
   uomId: string
   quantity: number
   recoveryItemId: string | null
+  expectedBranchId?: string | null
+  expectedLineTotal: number
 }
 
 type DashboardRecordTransactionRow = {
@@ -45,6 +47,8 @@ const lineItemSchema = z.object({
   uomId: z.string().uuid(),
   quantity: z.coerce.number().positive().max(10000),
   recoveryItemId: z.string().uuid().nullable().optional(),
+  expectedBranchId: z.string().uuid().nullable().optional(),
+  expectedLineTotal: z.number().finite().min(0).max(1000000000),
 })
 
 const splitPaymentSchema = z.object({
@@ -279,6 +283,8 @@ async function recordDashboardTransactionForRole(
         uomId: item.uomId,
         quantity: item.quantity,
         recoveryItemId: item.recoveryItemId ?? null,
+        expectedBranchId: item.expectedBranchId ?? null,
+        expectedLineTotal: item.expectedLineTotal,
       })),
       p_payment_method: ['mpesa_stk', 'pesapal'].includes(validation.data.paymentMethod) ? 'mpesa_manual' : validation.data.paymentMethod,
       p_amount_paid: validation.data.isCredit ? validation.data.amountPaid : null,

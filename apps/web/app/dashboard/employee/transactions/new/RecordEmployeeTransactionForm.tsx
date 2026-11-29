@@ -135,6 +135,7 @@ type Props = {
   products: EmployeeProductOption[]
   currency: string
   initialRequestId: string
+  businessId?: string
   action?: RecordTransactionAction
   branchId?: string
   redirectPath?: string
@@ -416,6 +417,7 @@ export default function RecordEmployeeTransactionForm({
   products,
   currency,
   initialRequestId,
+  businessId,
   action: recordTransactionAction = recordEmployeeTransaction,
   branchId,
   redirectPath = '/dashboard/employee/transactions',
@@ -861,12 +863,18 @@ export default function RecordEmployeeTransactionForm({
         product: products.find((product) => product.optionId === row.optionId) ?? null,
       }))
       .filter(({ row, product }) => product && row.uomId && Number(row.quantity) > 0)
-      .map(({ row, product }) => ({
-        productId: product?.productId ?? '',
-        uomId: row.uomId,
-        quantity: Number(row.quantity),
-        recoveryItemId: product?.stockSource === 'recovery' ? product.recoveryItemId : null,
-      }))
+      .map(({ row, product }) => {
+        const summary = lineSummaries.find((line) => line.row.id === row.id)
+        return {
+          productId: product?.productId ?? '',
+          uomId: row.uomId,
+          quantity: Number(row.quantity),
+          recoveryItemId: product?.stockSource === 'recovery' ? product.recoveryItemId : null,
+          expectedBranchId: branchId ?? null,
+          expectedLineTotal: summary?.pricing?.lineTotal ?? null,
+          confirmedLineTotal: summary?.pricing?.lineTotal ?? null,
+        }
+      })
 
     if (!backendOnline && offlineQueueEnabled) {
       if (paymentMethod !== 'cash' && paymentMethod !== 'mpesa_manual') {
@@ -888,6 +896,8 @@ export default function RecordEmployeeTransactionForm({
 
           await queueOfflineEmployeeSale({
             userId,
+            businessId: businessId ?? null,
+            branchId: branchId ?? null,
             items: saleItems,
             paymentMethod: offlinePaymentMethod,
             amountPaid: isCredit ? Number(amountPaid || 0) : null,

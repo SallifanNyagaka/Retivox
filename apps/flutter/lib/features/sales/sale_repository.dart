@@ -766,6 +766,8 @@ class LocalSale {
     this.paymentMethod = 'cash',
     this.mpesaReference,
     this.paymentPhone,
+    this.subtotalAmount,
+    this.discountAmount,
   });
 
   final String localId;
@@ -780,6 +782,8 @@ class LocalSale {
   final String paymentMethod;
   final String? mpesaReference;
   final String? paymentPhone;
+  final double? subtotalAmount;
+  final double? discountAmount;
 
   String get receiptNumber {
     final compact = localId
@@ -1331,6 +1335,157 @@ class SaleRepository {
     }
   }
 
+  Future<Map<String, dynamic>> _loadConfirmedSaleSnapshot(
+    String transactionId,
+  ) async {
+    final supabase = client;
+    if (supabase == null) {
+      throw const SaleRepositoryException(
+        'The confirmed sale values could not be loaded.',
+      );
+    }
+    final response = await supabase
+        .from('transactions')
+        .select(
+          'id,subtotal,discount_amount,total_amount,transaction_items(id,product_id,recovery_item_id,uom_id,quantity_in_uom,base_quantity,unit_price_at_sale,line_total,line_discount_amount,net_line_total)',
+        )
+        .eq('id', transactionId)
+        .maybeSingle();
+    if (response == null) {
+      throw const SaleRepositoryException(
+        'The server confirmed this sale but did not return its saved details.',
+      );
+    }
+    return Map<String, dynamic>.from(response);
+  }
+
+  Map<String, dynamic> _applyConfirmedSaleSnapshot(
+    Map<String, dynamic> payload,
+    Map<String, dynamic> saved,
+  ) {
+    final originalItems = (payload['items'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    final serverItems = (saved['transaction_items'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    if (originalItems.isEmpty || serverItems.isEmpty) {
+      throw const SaleRepositoryException(
+        'The server confirmed this sale but its saved line items could not be matched.',
+      );
+    }
+
+    String groupKey(Map<String, dynamic> item, {required bool server}) {
+      final productId = server
+          ? item['product_id']?.toString()
+          : item['productId']?.toString();
+      final uomId = server
+          ? item['uom_id']?.toString()
+          : item['uomId']?.toString();
+      final isRecovery = server
+          ? item['recovery_item_id'] != null
+          : item['recoveryItemId'] != null;
+      return '$productId|$uomId|$isRecovery';
+    }
+
+    final templates = <String, Map<String, dynamic>>{};
+    final expectedQuantities = <String, double>{};
+    for (final item in originalItems) {
+      final key = groupKey(item, server: false);
+      templates.putIfAbsent(key, () => item);
+      expectedQuantities.update(
+        key,
+        (value) => value + SaleProduct._number(item['quantity']),
+        ifAbsent: () => SaleProduct._number(item['quantity']),
+      );
+    }
+
+    final actualQuantities = <String, double>{};
+    final confirmedItems = <Map<String, dynamic>>[];
+    for (final item in serverItems) {
+      final key = groupKey(item, server: true);
+      final template = templates[key];
+      final quantity = double.tryParse(
+        item['quantity_in_uom']?.toString() ?? '',
+      );
+      final unitPrice = double.tryParse(
+        item['unit_price_at_sale']?.toString() ?? '',
+      );
+      final lineTotal = double.tryParse(item['line_total']?.toString() ?? '');
+      if (template == null ||
+          quantity == null ||
+          !quantity.isFinite ||
+          quantity <= 0 ||
+          unitPrice == null ||
+          !unitPrice.isFinite ||
+          unitPrice < 0 ||
+          lineTotal == null ||
+          !lineTotal.isFinite ||
+          lineTotal < 0) {
+        throw const SaleRepositoryException(
+          'The server-confirmed sale lines could not be matched to the saved checkout.',
+        );
+      }
+      actualQuantities.update(
+        key,
+        (value) => value + quantity,
+        ifAbsent: () => quantity,
+      );
+      confirmedItems.add({
+        ...template,
+        'quantity': quantity,
+        'unitPriceAtSale': unitPrice,
+        'previewLineTotal': lineTotal,
+        'lineDiscountAmount': SaleProduct._number(item['line_discount_amount']),
+        'netLineTotal': double.tryParse(
+          item['net_line_total']?.toString() ?? '',
+        ),
+        'baseQuantity': SaleProduct._number(item['base_quantity']),
+        'serverTransactionItemId': item['id']?.toString(),
+      });
+    }
+
+    if (expectedQuantities.length != actualQuantities.length ||
+        expectedQuantities.entries.any((entry) {
+          final actual = actualQuantities[entry.key];
+          return actual == null || (actual - entry.value).abs() > 0.0001;
+        })) {
+      throw const SaleRepositoryException(
+        'The server-confirmed quantities do not match the saved checkout; receipt values were left unchanged.',
+      );
+    }
+
+    final subtotal = double.tryParse(saved['subtotal']?.toString() ?? '');
+    final discount = double.tryParse(
+      saved['discount_amount']?.toString() ?? '',
+    );
+    final total = double.tryParse(saved['total_amount']?.toString() ?? '');
+    if (subtotal == null ||
+        !subtotal.isFinite ||
+        subtotal < 0 ||
+        discount == null ||
+        !discount.isFinite ||
+        discount < 0 ||
+        total == null ||
+        !total.isFinite ||
+        total < 0) {
+      throw const SaleRepositoryException(
+        'The server returned invalid confirmed sale totals; receipt values were left unchanged.',
+      );
+    }
+
+    return {
+      ...payload,
+      // Preserve the cashier's original quote for audit and correction flows.
+      'confirmedLineItems': confirmedItems,
+      'confirmedSubtotal': subtotal,
+      'confirmedDiscountAmount': discount,
+      'confirmedTotal': total,
+    };
+  }
+
   Future<void> _forgetAppliedLocalSaleId(
     RetivoxUser user,
     String branchId,
@@ -1507,24 +1662,31 @@ class SaleRepository {
       encryptedPayload: encrypted,
       recordedAt: recordedAt,
     );
-    try {
-      await _cachedProducts(user, branchId);
-    } catch (_) {
-      // The sale is already safely queued. A missing/invalid catalog cache
-      // must not make the local transaction appear unsaved.
-    }
-    try {
-      await syncPending(user);
-    } catch (error) {
-      await database.updateSale(
-        accountId: user.id,
-        localId: localId,
-        status: 'pending_sync',
-        errorMessage: 'Saved locally; sync could not complete: $error',
+    if (paymentMethod == 'cash' || paymentMethod == 'mpesa_manual') {
+      // These methods are durably recorded locally first. Their sync can
+      // continue without keeping the cashier in the checkout flow.
+      unawaited(
+        syncPending(user).catchError((Object _) {}),
       );
+    } else {
+      // Online-only tenders still wait for the server-created payment attempt
+      // so checkout can safely offer its existing provider flow.
+      try {
+        await syncPending(user);
+      } catch (error) {
+        await database.updateSale(
+          accountId: user.id,
+          localId: localId,
+          status: 'pending_sync',
+          errorMessage: 'Saved locally; sync could not complete: $error',
+        );
+      }
     }
     return localId;
   }
+
+  Future<void> waitForActiveSync(String accountId) =>
+      _activeSyncs[accountId] ?? Future<void>.value();
 
   Future<void> syncPending(RetivoxUser user, {String? localId}) {
     final activeSync = _activeSyncs[user.id];
@@ -1625,11 +1787,29 @@ class SaleRepository {
             'The server returned an invalid sale total.',
           );
         }
-        final updatedPayload = await vault.decryptForAccount(
+        final originalPayload = await vault.decryptForAccount(
           user.id,
           row.read<String>('encrypted_payload'),
         );
-        updatedPayload['previewTotal'] = confirmedTotal;
+        late final Map<String, dynamic> updatedPayload;
+        try {
+          final confirmedSnapshot = await _loadConfirmedSaleSnapshot(
+            resultRow['transaction_id'] as String,
+          );
+          updatedPayload = _applyConfirmedSaleSnapshot(
+            originalPayload,
+            confirmedSnapshot,
+          );
+          if ((SaleProduct._number(updatedPayload['confirmedTotal']) * 100)
+                  .round() !=
+              (confirmedTotal * 100).round()) {
+            throw const SaleRepositoryException(
+              'The confirmed sale total did not match the saved transaction.',
+            );
+          }
+        } catch (error) {
+          throw ConfirmedSaleSnapshotException(error.toString());
+        }
         await database.replaceSalePayload(
           accountId: user.id,
           localId: localId,
@@ -1661,6 +1841,14 @@ class SaleRepository {
           // The server-confirmed sale remains synced even if the local catalog
           // needs an online refresh before it can be rebuilt.
         }
+      } on ConfirmedSaleSnapshotException catch (error) {
+        await database.updateSale(
+          accountId: user.id,
+          localId: localId,
+          status: 'pending_sync',
+          errorMessage:
+              'The server confirmed this sale; its saved receipt details will be refreshed on the next sync. ${error.message}',
+        );
       } on PostgrestException catch (error) {
         await database.updateSale(
           accountId: user.id,
@@ -1948,15 +2136,25 @@ class SaleRepository {
             branchId: branchId,
             status: status,
             recordedAt: recordedAt,
-            totalAmount: SaleProduct._number(payload['previewTotal']),
-            items: (payload['items'] as List? ?? const [])
-                .whereType<Map<String, dynamic>>()
-                .toList(),
+            totalAmount: SaleProduct._number(
+              payload['confirmedTotal'] ?? payload['previewTotal'],
+            ),
+            items:
+                ((payload['confirmedLineItems'] as List?) ??
+                        (payload['items'] as List? ?? const []))
+                    .whereType<Map<String, dynamic>>()
+                    .toList(),
             errorMessage: row.readNullable<String>('error_message'),
             serverId: row.readNullable<String>('server_id'),
             paymentMethod: payload['paymentMethod']?.toString() ?? 'cash',
             mpesaReference: payload['mpesaRefCode']?.toString(),
             paymentPhone: payload['paymentPhone']?.toString(),
+            subtotalAmount: payload['confirmedSubtotal'] == null
+                ? null
+                : SaleProduct._number(payload['confirmedSubtotal']),
+            discountAmount: payload['confirmedDiscountAmount'] == null
+                ? null
+                : SaleProduct._number(payload['confirmedDiscountAmount']),
           ),
         );
       } catch (error) {
@@ -2043,6 +2241,15 @@ class SaleRepository {
 
 class SaleRepositoryException implements Exception {
   const SaleRepositoryException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+class ConfirmedSaleSnapshotException implements Exception {
+  const ConfirmedSaleSnapshotException(this.message);
 
   final String message;
 
