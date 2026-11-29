@@ -16,6 +16,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _userId = '11111111-1111-4111-8111-111111111111';
 const _businessId = '22222222-2222-4222-8222-222222222222';
+const _branchId = '33333333-3333-4333-8333-333333333333';
 const _owner = RetivoxUser(
   id: _userId,
   businessId: _businessId,
@@ -42,7 +43,10 @@ void main() {
   late OfflineAccountVault vault;
   late HttpServer healthServer;
   late SupabaseClient supabase;
+  late MockClient testHttpClient;
   late List<Uri> requests;
+  late List<Uri> requestStarts;
+  late List<http.Request> financeReadRequests;
   late List<Map<String, dynamic>> requestBodies;
   var failCreditAlerts = false;
   var delayOwnerOverviewReads = false;
@@ -51,6 +55,39 @@ void main() {
   var activeOwnerOverviewReads = 0;
   var maxActiveOwnerOverviewReads = 0;
   late Completer<void> ownerOverviewReadsStarted;
+  var delayFinanceReads = false;
+  var failFinanceExpenses = false;
+  var activeFinanceReadGroup = <String, int>{};
+  var maxFinanceReadGroup = <String, int>{};
+  var financeReadDelay = const Duration(milliseconds: 35);
+
+  String? financeReadGroup(Uri uri) {
+    if (uri.path == '/rest/v1/transactions' ||
+        uri.path == '/rest/v1/inventory_loss_events' ||
+        uri.path == '/rest/v1/finance_expenses' ||
+        uri.path ==
+            '/rest/v1/rpc/owner_pending_employee_inventory_loss_reports') {
+      return 'core';
+    }
+    if (uri.path == '/rest/v1/branch_cash_deposits' ||
+        uri.path == '/rest/v1/finance_recurring_expense_templates' ||
+        uri.path == '/rest/v1/finance_recurring_expense_instances' ||
+        (uri.path == '/rest/v1/payments' &&
+            !uri.queryParameters['select'].toString().contains(
+              'transaction_id',
+            )) ||
+        uri.path == '/rest/v1/receivable_account_balances') {
+      return 'finance';
+    }
+    if (uri.path == '/rest/v1/transaction_items' ||
+        (uri.path == '/rest/v1/payments' &&
+            uri.queryParameters['select'].toString().contains(
+              'transaction_id',
+            ))) {
+      return 'credit';
+    }
+    return null;
+  }
 
   Map<String, dynamic> responseBody(http.Request request) {
     final uri = request.url;
@@ -67,7 +104,67 @@ void main() {
       };
     }
     if (uri.path == '/rest/v1/rpc/desktop_overview_detailed') return {};
+    if (uri.path == '/rest/v1/branches') {
+      return {
+        'rows': [
+          {'id': _branchId, 'name': 'Main branch'},
+        ],
+      };
+    }
+    if (uri.path == '/rest/v1/transactions' &&
+        uri.queryParameters['select'].toString().contains(
+          'transaction_items',
+        )) {
+      return {
+        'rows': [
+          {
+            'id': 'sale-1',
+            'total_amount': 100,
+            'discount_amount': 0,
+            'is_credit_sale': true,
+            'recorded_at': '2026-11-27T09:00:00Z',
+            'branch_id': _branchId,
+            'branches': {'name': 'Main branch'},
+            'transaction_items': <Map<String, dynamic>>[],
+          },
+        ],
+      };
+    }
+    if (uri.path == '/rest/v1/inventory_loss_events' ||
+        uri.path == '/rest/v1/finance_expenses' ||
+        uri.path == '/rest/v1/branch_cash_deposits' ||
+        uri.path == '/rest/v1/finance_recurring_expense_templates' ||
+        uri.path == '/rest/v1/finance_recurring_expense_instances' ||
+        uri.path ==
+            '/rest/v1/rpc/owner_pending_employee_inventory_loss_reports' ||
+        uri.path == '/rest/v1/rpc/ensure_recurring_finance_expense_instances') {
+      if (uri.path == '/rest/v1/finance_expenses' && failFinanceExpenses) {
+        throw const SocketException('simulated finance read timeout');
+      }
+      return {'rows': <Map<String, dynamic>>[]};
+    }
     if (uri.path == '/rest/v1/receivable_account_balances') {
+      if (uri.queryParameters['select'].toString().contains('transaction_id')) {
+        return {
+          'rows': [
+            {
+              'id': 'credit-1',
+              'business_id': _businessId,
+              'branch_id': _branchId,
+              'transaction_id': 'sale-1',
+              'due_date': '2026-11-28',
+              'customer_name': 'Customer One',
+              'customer_phone': '0712345678',
+              'customer_email': 'customer@example.test',
+              'branch_name': 'Main branch',
+              'total_amount': 100,
+              'amount_paid': 25,
+              'balance_due': 75,
+              'account_status': 'open',
+            },
+          ],
+        };
+      }
       if (uri.queryParameters.containsKey('due_date')) {
         if (failCreditAlerts) throw const SocketException('simulated timeout');
         return {
@@ -92,6 +189,21 @@ void main() {
       };
     }
     if (uri.path == '/rest/v1/payments') {
+      if (uri.queryParameters['select'].toString().contains('transaction_id')) {
+        return {
+          'rows': [
+            {
+              'transaction_id': 'sale-1',
+              'payment_method': 'cash',
+              'amount': 25,
+              'status': 'confirmed',
+              'payment_at': '2026-11-27T09:00:00Z',
+              'reference_code': null,
+              'mpesa_ref_code': null,
+            },
+          ],
+        };
+      }
       return {
         'rows': [
           {
@@ -115,6 +227,21 @@ void main() {
         ],
       };
     }
+    if (uri.path == '/rest/v1/transaction_items') {
+      return {
+        'rows': [
+          {
+            'transaction_id': 'sale-1',
+            'quantity_in_uom': 1,
+            'quantity': 1,
+            'unit_price_at_sale': 100,
+            'line_total': 100,
+            'products': {'name': 'Test product', 'sku': 'SKU-1'},
+            'units_of_measure': {'name': 'piece'},
+          },
+        ],
+      };
+    }
     throw StateError('Unexpected test request: ${request.method} $uri');
   }
 
@@ -126,6 +253,8 @@ void main() {
     await vault.authorizeAccount(_owner);
     requests = [];
     requestBodies = [];
+    requestStarts = [];
+    financeReadRequests = [];
     failCreditAlerts = false;
     delayOwnerOverviewReads = false;
     releaseOwnerOverviewReadsTogether = false;
@@ -133,6 +262,11 @@ void main() {
     activeOwnerOverviewReads = 0;
     maxActiveOwnerOverviewReads = 0;
     ownerOverviewReadsStarted = Completer<void>();
+    delayFinanceReads = false;
+    failFinanceExpenses = false;
+    activeFinanceReadGroup = {};
+    maxFinanceReadGroup = {};
+    financeReadDelay = const Duration(milliseconds: 35);
 
     healthServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     unawaited(
@@ -141,46 +275,68 @@ void main() {
         await request.response.close();
       }),
     );
+    testHttpClient = MockClient((request) async {
+      requestStarts.add(request.url);
+      if (delayOwnerOverviewReads &&
+          {
+            '/rest/v1/receivable_account_balances',
+            '/rest/v1/payments',
+          }.contains(request.url.path)) {
+        activeOwnerOverviewReads++;
+        if (activeOwnerOverviewReads > maxActiveOwnerOverviewReads) {
+          maxActiveOwnerOverviewReads = activeOwnerOverviewReads;
+        }
+        try {
+          if (releaseOwnerOverviewReadsTogether) {
+            if (activeOwnerOverviewReads == 3 &&
+                !ownerOverviewReadsStarted.isCompleted) {
+              ownerOverviewReadsStarted.complete();
+            }
+            await ownerOverviewReadsStarted.future.timeout(
+              const Duration(seconds: 2),
+            );
+          }
+          await Future<void>.delayed(ownerOverviewReadDelay);
+        } finally {
+          activeOwnerOverviewReads--;
+        }
+      }
+      final group = financeReadGroup(request.url);
+      if (delayFinanceReads && group != null) {
+        financeReadRequests.add(
+          http.Request(request.method, request.url)..body = request.body,
+        );
+        final active = (activeFinanceReadGroup[group] ?? 0) + 1;
+        activeFinanceReadGroup[group] = active;
+        if (active > (maxFinanceReadGroup[group] ?? 0)) {
+          maxFinanceReadGroup[group] = active;
+        }
+        try {
+          if (request.url.path == '/rest/v1/finance_expenses' &&
+              failFinanceExpenses) {
+            throw const SocketException('simulated finance read timeout');
+          }
+          await Future<void>.delayed(financeReadDelay);
+        } finally {
+          activeFinanceReadGroup[group] = active - 1;
+        }
+      }
+      final body = responseBody(request);
+      if (request.body.isNotEmpty) {
+        requestBodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+      }
+      final rows = body['rows'];
+      return http.Response(
+        jsonEncode(rows ?? body),
+        HttpStatus.ok,
+        headers: {'content-type': 'application/json'},
+        request: request,
+      );
+    });
     supabase = SupabaseClient(
       'http://${healthServer.address.address}:${healthServer.port}',
       'test-publishable-key',
-      httpClient: MockClient((request) async {
-        if (delayOwnerOverviewReads &&
-            {
-              '/rest/v1/receivable_account_balances',
-              '/rest/v1/payments',
-            }.contains(request.url.path)) {
-          activeOwnerOverviewReads++;
-          if (activeOwnerOverviewReads > maxActiveOwnerOverviewReads) {
-            maxActiveOwnerOverviewReads = activeOwnerOverviewReads;
-          }
-          try {
-            if (releaseOwnerOverviewReadsTogether) {
-              if (activeOwnerOverviewReads == 3 &&
-                  !ownerOverviewReadsStarted.isCompleted) {
-                ownerOverviewReadsStarted.complete();
-              }
-              await ownerOverviewReadsStarted.future.timeout(
-                const Duration(seconds: 2),
-              );
-            }
-            await Future<void>.delayed(ownerOverviewReadDelay);
-          } finally {
-            activeOwnerOverviewReads--;
-          }
-        }
-        final body = responseBody(request);
-        if (request.body.isNotEmpty) {
-          requestBodies.add(jsonDecode(request.body) as Map<String, dynamic>);
-        }
-        final rows = body['rows'];
-        return http.Response(
-          jsonEncode(rows ?? body),
-          HttpStatus.ok,
-          headers: {'content-type': 'application/json'},
-          request: request,
-        );
-      }),
+      httpClient: testHttpClient,
     );
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     String base64UrlJson(Map<String, Object> value) =>
@@ -261,10 +417,7 @@ void main() {
       final overviewRequest = requests.singleWhere(
         (uri) => uri.path.endsWith('/rpc/desktop_overview_detailed'),
       );
-      expect(
-        overviewRequest.path,
-        endsWith('/rpc/desktop_overview_detailed'),
-      );
+      expect(overviewRequest.path, endsWith('/rpc/desktop_overview_detailed'));
       expect(
         requests.where((uri) => uri.path.startsWith('/rest/v1/')),
         hasLength(4),
@@ -385,4 +538,176 @@ void main() {
     expect(result.creditDueAlerts, online.creditDueAlerts);
     expect(result.paymentMethodsToday, online.paymentMethodsToday);
   });
+
+  test('finance reads overlap only within their dependency stages', () async {
+    delayFinanceReads = true;
+
+    final snapshot = await repository().loadFinance(
+      _owner,
+      period: 'today',
+      branchId: _branchId,
+    );
+
+    expect(snapshot.isCached, isFalse);
+    expect(maxFinanceReadGroup, {'core': 4, 'finance': 5, 'credit': 2});
+    expect(financeReadRequests, hasLength(11));
+    expect(
+      requests.where((uri) => uri.path.startsWith('/rest/v1/')),
+      hasLength(13),
+    );
+    final branchIndex = requestStarts.indexWhere(
+      (uri) => uri.path == '/rest/v1/branches',
+    );
+    final coreIndices = requestStarts
+        .asMap()
+        .entries
+        .where((entry) => financeReadGroup(entry.value) == 'core')
+        .map((entry) => entry.key);
+    expect(coreIndices.every((index) => index > branchIndex), isTrue);
+
+    final ensureIndex = requestStarts.indexWhere(
+      (uri) => uri.path.endsWith('/ensure_recurring_finance_expense_instances'),
+    );
+    final instancesIndex = requestStarts.indexWhere(
+      (uri) => uri.path.endsWith('/finance_recurring_expense_instances'),
+    );
+    expect(ensureIndex, greaterThan(-1));
+    expect(instancesIndex, greaterThan(ensureIndex));
+    expect(
+      ensureIndex,
+      greaterThan(
+        coreIndices.reduce((left, right) => left > right ? left : right),
+      ),
+    );
+    final financeIndices = requestStarts
+        .asMap()
+        .entries
+        .where((entry) => financeReadGroup(entry.value) == 'finance')
+        .map((entry) => entry.key);
+    final creditIndices = requestStarts
+        .asMap()
+        .entries
+        .where((entry) => financeReadGroup(entry.value) == 'credit')
+        .map((entry) => entry.key);
+    expect(
+      creditIndices.every(
+        (index) =>
+            index >
+            financeIndices.reduce((left, right) => left > right ? left : right),
+      ),
+      isTrue,
+    );
+
+    final branchScopedReads = requests.where(
+      (uri) =>
+          uri.queryParameters.containsKey('branch_id') ||
+          uri.queryParameters.containsKey('transactions.branch_id'),
+    );
+    expect(branchScopedReads, isNotEmpty);
+    for (final uri in branchScopedReads) {
+      expect(uri.queryParameters['business_id'], 'eq.$_businessId');
+      expect(
+        uri.queryParameters['branch_id'] ??
+            uri.queryParameters['transactions.branch_id'],
+        'eq.$_branchId',
+      );
+    }
+    final transactionRequest = requests.singleWhere(
+      (uri) => uri.path == '/rest/v1/transactions',
+    );
+    expect(
+      transactionRequest.queryParameters['select'],
+      contains('transaction_items('),
+    );
+    expect(transactionRequest.queryParameters['status'], 'eq.verified');
+    final paymentSummaryRequest = requests.singleWhere(
+      (uri) =>
+          uri.path == '/rest/v1/payments' &&
+          !uri.queryParameters['select'].toString().contains('transaction_id'),
+    );
+    expect(paymentSummaryRequest.queryParameters['status'], 'neq.rejected');
+    final summary = snapshot.rows.single;
+    expect(summary['total_lent'], 75);
+    expect(summary['payment_methods'], {'cash': 75, 'mpesa_manual': 30});
+    final accounts = summary['receivable_accounts'] as List;
+    expect(accounts, hasLength(1));
+    expect((accounts.single as Map)['items'], hasLength(1));
+    expect((accounts.single as Map)['payments'], hasLength(1));
+  });
+
+  test('finance rejects non-owners before issuing scoped reads', () async {
+    await expectLater(
+      repository().loadFinance(_employee, period: 'today', branchId: _branchId),
+      throwsA(isA<DashboardRepositoryException>()),
+    );
+    expect(requests.where((uri) => uri.path.startsWith('/rest/v1/')), isEmpty);
+  });
+
+  test(
+    'finance read failure falls back to the previous complete snapshot',
+    () async {
+      final repo = repository();
+      final online = await repo.loadFinance(
+        _owner,
+        period: 'today',
+        branchId: _branchId,
+      );
+      final previousSummary = Map<String, dynamic>.from(online.rows.single);
+      failFinanceExpenses = true;
+
+      final fallback = await repo.loadFinance(
+        _owner,
+        period: 'today',
+        branchId: _branchId,
+      );
+
+      expect(fallback.isCached, isTrue);
+      expect(fallback.rows, [previousSummary]);
+      final cached = await vault.readCachedValue<List<dynamic>>(
+        _owner,
+        'dashboard:finance:today:$_branchId',
+      );
+      expect(cached, [previousSummary]);
+    },
+  );
+
+  test(
+    'finance controlled mock latency improves without adding requests',
+    () async {
+      delayFinanceReads = true;
+      final stopwatch = Stopwatch()..start();
+      await repository().loadFinance(
+        _owner,
+        period: 'today',
+        branchId: _branchId,
+      );
+      final concurrentElapsed = stopwatch.elapsedMilliseconds;
+      final concurrentCount = financeReadRequests.length;
+      final baselineRequests = List<http.Request>.from(financeReadRequests);
+      expect(concurrentCount, 11);
+
+      requests.clear();
+      stopwatch
+        ..reset()
+        ..start();
+      for (final request in baselineRequests) {
+        await testHttpClient.send(
+          http.Request(request.method, request.url)..body = request.body,
+        );
+      }
+      final serialElapsed = stopwatch.elapsedMilliseconds;
+      final serialCount = requests
+          .where((uri) => financeReadGroup(uri) != null)
+          .length;
+      expect(serialCount, concurrentCount);
+      // This controlled in-memory transport measures only the same 11 requests.
+      // ignore: avoid_print
+      print(
+        'Finance read mock: serial $serialElapsed ms; '
+        'staged concurrent $concurrentElapsed ms; '
+        '$concurrentCount requests in each case.',
+      );
+      expect(concurrentElapsed, lessThan(serialElapsed));
+    },
+  );
 }

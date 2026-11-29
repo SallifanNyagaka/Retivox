@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:retivox_client/core/database/app_database.dart';
@@ -160,6 +162,95 @@ void main() {
       isTrue,
     );
   });
+
+  test(
+    'interrupted sale sync survives restart and resumes after lease expiry',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'retivox-sale-recovery-',
+      );
+      final path = '${directory.path}${Platform.pathSeparator}recovery.sqlite';
+      final firstDatabase = AppDatabase(executor: NativeDatabase(File(path)));
+      try {
+        await firstDatabase.customSelect('SELECT 1').getSingle();
+        await firstDatabase.enqueueSale(
+          localId: 'restart-sale',
+          accountId: 'restart-account',
+          branchId: 'restart-branch',
+          encryptedPayload: 'unchanged-encrypted-payload',
+          recordedAt: DateTime.utc(2026, 1).toIso8601String(),
+        );
+        await firstDatabase.updateSale(
+          accountId: 'restart-account',
+          localId: 'restart-sale',
+          status: 'syncing',
+        );
+        final leaseExpiry = DateTime.now().toUtc().add(
+          const Duration(minutes: 30),
+        );
+        expect(
+          await firstDatabase.tryAcquireSaleSyncLock(
+            accountId: 'restart-account',
+            ownerId: 'interrupted-worker',
+            expiresAt: leaseExpiry,
+          ),
+          isTrue,
+        );
+      } finally {
+        await firstDatabase.close();
+      }
+
+      final restartedDatabase = AppDatabase(
+        executor: NativeDatabase(File(path)),
+      );
+      try {
+        await restartedDatabase.customSelect('SELECT 1').getSingle();
+        final affecting = await restartedDatabase.inventoryAffectingSales(
+          'restart-account',
+          'restart-branch',
+        );
+        expect(affecting, hasLength(1));
+        expect(affecting.single.read<String>('local_id'), 'restart-sale');
+        expect(
+          await restartedDatabase.tryAcquireSaleSyncLock(
+            accountId: 'restart-account',
+            ownerId: 'new-worker-before-expiry',
+            expiresAt: DateTime.now().toUtc().add(const Duration(minutes: 30)),
+          ),
+          isFalse,
+        );
+
+        await restartedDatabase.customStatement(
+          'UPDATE offline_sale_sync_locks SET expires_at = ? WHERE account_id = ?',
+          [
+            DateTime.now()
+                .toUtc()
+                .subtract(const Duration(seconds: 1))
+                .toIso8601String(),
+            'restart-account',
+          ],
+        );
+        expect(
+          await restartedDatabase.tryAcquireSaleSyncLock(
+            accountId: 'restart-account',
+            ownerId: 'new-worker-after-expiry',
+            expiresAt: DateTime.now().toUtc().add(const Duration(minutes: 30)),
+          ),
+          isTrue,
+        );
+        final resumed = await restartedDatabase.pendingSales('restart-account');
+        expect(resumed, hasLength(1));
+        expect(resumed.single.read<String>('local_id'), 'restart-sale');
+        expect(
+          resumed.single.read<String>('encrypted_payload'),
+          'unchanged-encrypted-payload',
+        );
+      } finally {
+        await restartedDatabase.close();
+        await directory.delete(recursive: true);
+      }
+    },
+  );
 
   test(
     'correctable sales stay visible and cancelled sales are excluded',

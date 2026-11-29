@@ -3260,6 +3260,22 @@ class DashboardRepository {
         'dashboard:finance:$period:${normalizedBranchId.isEmpty ? 'all' : normalizedBranchId}';
     final supabase = client;
     if (supabase != null) {
+      Future<(Object?, Object?, StackTrace?)> captureRead(
+        Future<dynamic> request,
+      ) async {
+        try {
+          return (await request, null, null);
+        } catch (error, stackTrace) {
+          return (null, error, stackTrace);
+        }
+      }
+
+      Object? readValue((Object?, Object?, StackTrace?) result) {
+        final error = result.$2;
+        if (error != null) Error.throwWithStackTrace(error, result.$3!);
+        return result.$1;
+      }
+
       try {
         final authUser = await supabase.auth.getUser();
         if (authUser.user?.id != user.id) {
@@ -3347,25 +3363,29 @@ class DashboardRepository {
           );
         }
 
-        final transactions = _normalizeRows(
-          await transactionQuery
-              .order('recorded_at', ascending: false)
-              .range(0, 499),
-        );
-        final expenses = _normalizeRows(
-          await expenseQuery
-              .order('incurred_on', ascending: false)
-              .range(0, 199),
-        );
-        final losses = _normalizeRows(
-          await lossQuery.order('created_at', ascending: false).range(0, 199),
-        );
-        final pendingReports = _normalizeRows(
-          await supabase.rpc(
-            'owner_pending_employee_inventory_loss_reports',
-            params: {'p_limit': 50},
+        final coreReadResults = await Future.wait([
+          captureRead(
+            transactionQuery
+                .order('recorded_at', ascending: false)
+                .range(0, 499),
           ),
-        );
+          captureRead(
+            expenseQuery.order('incurred_on', ascending: false).range(0, 199),
+          ),
+          captureRead(
+            lossQuery.order('created_at', ascending: false).range(0, 199),
+          ),
+          captureRead(
+            supabase.rpc(
+              'owner_pending_employee_inventory_loss_reports',
+              params: {'p_limit': 50},
+            ),
+          ),
+        ]);
+        final transactions = _normalizeRows(readValue(coreReadResults[0]));
+        final expenses = _normalizeRows(readValue(coreReadResults[1]));
+        final losses = _normalizeRows(readValue(coreReadResults[2]));
+        final pendingReports = _normalizeRows(readValue(coreReadResults[3]));
         var depositRowsQuery = supabase
             .from('branch_cash_deposits')
             .select(
@@ -3411,21 +3431,6 @@ class DashboardRepository {
             'branch_id.in.($branchList),branch_id.is.null',
           );
         }
-        await supabase.rpc(
-          'ensure_recurring_finance_expense_instances',
-          params: {'p_as_of': range.$4},
-        );
-        final deposits = _normalizeRows(
-          await depositRowsQuery
-              .order('created_at', ascending: false)
-              .range(0, 99),
-        );
-        final recurringTemplates = _normalizeRows(
-          await templateRowsQuery.order('due_day').range(0, 99),
-        );
-        final recurringInstances = _normalizeRows(
-          await instanceRowsQuery.order('due_on').range(0, 99),
-        );
         var paymentQuery = supabase
             .from('payments')
             .select(
@@ -3446,17 +3451,6 @@ class DashboardRepository {
             activeBranchIds,
           );
         }
-        final paymentRows = _normalizeRows(await paymentQuery.range(0, 999));
-        final paymentMethods = <String, double>{};
-        for (final payment in paymentRows) {
-          final transaction = payment['transactions'];
-          if (transaction is Map &&
-              ['voided', 'rejected'].contains(transaction['status']))
-            continue;
-          final method = payment['payment_method']?.toString() ?? 'other';
-          paymentMethods[method] =
-              (paymentMethods[method] ?? 0) + _number(payment['amount']);
-        }
         var receivableQuery = supabase
             .from('receivable_account_balances')
             .select(
@@ -3471,9 +3465,38 @@ class DashboardRepository {
             activeBranchIds,
           );
         }
-        final receivableRows = _normalizeRows(
-          await receivableQuery.order('due_date').range(0, 499),
+        await supabase.rpc(
+          'ensure_recurring_finance_expense_instances',
+          params: {'p_as_of': range.$4},
         );
+        final financeReadResults = await Future.wait([
+          captureRead(
+            depositRowsQuery.order('created_at', ascending: false).range(0, 99),
+          ),
+          captureRead(templateRowsQuery.order('due_day').range(0, 99)),
+          captureRead(instanceRowsQuery.order('due_on').range(0, 99)),
+          captureRead(paymentQuery.range(0, 999)),
+          captureRead(receivableQuery.order('due_date').range(0, 499)),
+        ]);
+        final deposits = _normalizeRows(readValue(financeReadResults[0]));
+        final recurringTemplates = _normalizeRows(
+          readValue(financeReadResults[1]),
+        );
+        final recurringInstances = _normalizeRows(
+          readValue(financeReadResults[2]),
+        );
+        final paymentRows = _normalizeRows(readValue(financeReadResults[3]));
+        final receivableRows = _normalizeRows(readValue(financeReadResults[4]));
+        final paymentMethods = <String, double>{};
+        for (final payment in paymentRows) {
+          final transaction = payment['transactions'];
+          if (transaction is Map &&
+              ['voided', 'rejected'].contains(transaction['status']))
+            continue;
+          final method = payment['payment_method']?.toString() ?? 'other';
+          paymentMethods[method] =
+              (paymentMethods[method] ?? 0) + _number(payment['amount']);
+        }
         final totalLent = receivableRows.fold<double>(
           0,
           (total, row) => total + _number(row['balance_due']),
@@ -3482,29 +3505,34 @@ class DashboardRepository {
             .map((row) => row['transaction_id']?.toString())
             .whereType<String>()
             .toList();
-        final creditItems = receivableTransactionIds.isEmpty
-            ? <Map<String, dynamic>>[]
-            : _normalizeRows(
-                await supabase
-                    .from('transaction_items')
-                    .select(
-                      'transaction_id,quantity_in_uom,quantity,unit_price_at_sale,line_total,products(name,sku),units_of_measure(name)',
-                    )
-                    .inFilter('transaction_id', receivableTransactionIds)
-                    .range(0, 1999),
-              );
-        final creditPayments = receivableTransactionIds.isEmpty
-            ? <Map<String, dynamic>>[]
-            : _normalizeRows(
-                await supabase
-                    .from('payments')
-                    .select(
-                      'transaction_id,payment_method,amount,status,payment_at,reference_code,mpesa_ref_code',
-                    )
-                    .inFilter('transaction_id', receivableTransactionIds)
-                    .order('payment_at')
-                    .range(0, 1999),
-              );
+        final creditReadResults = receivableTransactionIds.isEmpty
+            ? <(Object?, Object?, StackTrace?)>[
+                (const <Map<String, dynamic>>[], null, null),
+                (const <Map<String, dynamic>>[], null, null),
+              ]
+            : await Future.wait<(Object?, Object?, StackTrace?)>([
+                captureRead(
+                  supabase
+                      .from('transaction_items')
+                      .select(
+                        'transaction_id,quantity_in_uom,quantity,unit_price_at_sale,line_total,products(name,sku),units_of_measure(name)',
+                      )
+                      .inFilter('transaction_id', receivableTransactionIds)
+                      .range(0, 1999),
+                ),
+                captureRead(
+                  supabase
+                      .from('payments')
+                      .select(
+                        'transaction_id,payment_method,amount,status,payment_at,reference_code,mpesa_ref_code',
+                      )
+                      .inFilter('transaction_id', receivableTransactionIds)
+                      .order('payment_at')
+                      .range(0, 1999),
+                ),
+              ]);
+        final creditItems = _normalizeRows(readValue(creditReadResults[0]));
+        final creditPayments = _normalizeRows(readValue(creditReadResults[1]));
         final itemsByTransaction = _groupRows(creditItems, 'transaction_id');
         final paymentsByTransaction = _groupRows(
           creditPayments,
