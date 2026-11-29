@@ -191,6 +191,119 @@ class SaleProduct {
   }
 }
 
+class SaleCartLineValidation {
+  const SaleCartLineValidation({
+    required this.product,
+    required this.uom,
+    required this.updatedSubtotal,
+    required this.productUnavailable,
+    required this.uomUnavailable,
+    required this.priceUnavailable,
+    required this.quantityInvalid,
+    required this.stockInsufficient,
+    required this.priceChanged,
+  });
+
+  final SaleProduct? product;
+  final Map<String, dynamic>? uom;
+  final double? updatedSubtotal;
+  final bool productUnavailable;
+  final bool uomUnavailable;
+  final bool priceUnavailable;
+  final bool quantityInvalid;
+  final bool stockInsufficient;
+  final bool priceChanged;
+
+  bool get hasAvailabilityIssue =>
+      productUnavailable ||
+      uomUnavailable ||
+      priceUnavailable ||
+      quantityInvalid ||
+      stockInsufficient;
+
+  bool get canCheckout => !hasAvailabilityIssue && !priceChanged;
+}
+
+SaleCartLineValidation revalidateSaleCartLine({
+  required Iterable<SaleProduct> products,
+  required String optionId,
+  required String uomId,
+  required double quantity,
+  required double currentSubtotal,
+}) {
+  SaleProduct? product;
+  for (final candidate in products) {
+    if (candidate.optionId == optionId) {
+      product = candidate;
+      break;
+    }
+  }
+  if (product == null) {
+    return const SaleCartLineValidation(
+      product: null,
+      uom: null,
+      updatedSubtotal: null,
+      productUnavailable: true,
+      uomUnavailable: false,
+      priceUnavailable: false,
+      quantityInvalid: false,
+      stockInsufficient: false,
+      priceChanged: false,
+    );
+  }
+
+  Map<String, dynamic>? uom;
+  for (final candidate in product.uomOptions) {
+    if (candidate['id']?.toString() == uomId) {
+      uom = candidate;
+      break;
+    }
+  }
+  if (uom == null) {
+    return SaleCartLineValidation(
+      product: product,
+      uom: null,
+      updatedSubtotal: null,
+      productUnavailable: false,
+      uomUnavailable: true,
+      priceUnavailable: false,
+      quantityInvalid: false,
+      stockInsufficient: false,
+      priceChanged: false,
+    );
+  }
+
+  final conversion = SaleProduct._number(uom['conversionFactor'], fallback: 1);
+  final baseQuantity = quantity * conversion;
+  final quantityInvalid =
+      !quantity.isFinite ||
+      quantity <= 0 ||
+      !conversion.isFinite ||
+      conversion <= 0 ||
+      (baseQuantity - baseQuantity.roundToDouble()).abs() > 0.0001;
+  final stockInsufficient =
+      !quantityInvalid && baseQuantity > product.availableBaseQuantity;
+  final updatedSubtotal = quantityInvalid
+      ? null
+      : product.previewPrice(quantity, uom);
+  final priceUnavailable = updatedSubtotal == null;
+  final priceChanged =
+      updatedSubtotal != null &&
+      (updatedSubtotal - currentSubtotal).abs() > 0.0001;
+
+  return SaleCartLineValidation(
+    product: product,
+    uom: uom,
+    updatedSubtotal: updatedSubtotal,
+    productUnavailable: false,
+    uomUnavailable: false,
+    priceUnavailable: priceUnavailable,
+    quantityInvalid: quantityInvalid,
+    stockInsufficient: stockInsufficient,
+    priceChanged: priceChanged,
+  );
+}
+
 /// Resolves a barcode against the locally loaded catalog. Keep this lookup
 /// independent of Supabase so camera and keyboard scans continue working
 /// while the device is offline.
@@ -730,6 +843,22 @@ class SaleRepository {
     RetivoxUser user,
     String branchId,
   ) => vault.cachedValueUpdatedAt(user, 'sale-products:$branchId');
+
+  Future<List<SaleProduct>?> loadCachedProductsIfAvailable(
+    RetivoxUser user,
+    String branchId,
+  ) async {
+    final snapshot = await vault.readCachedValue<Map<String, dynamic>>(
+      user,
+      'sale-products-server:$branchId',
+    );
+    final legacy = await vault.readCachedValue<List<dynamic>>(
+      user,
+      'sale-products:$branchId',
+    );
+    if (snapshot == null && legacy == null) return null;
+    return _cachedProducts(user, branchId);
+  }
 
   Future<List<SaleProduct>> loadProducts(
     RetivoxUser user,
@@ -1919,4 +2048,17 @@ class SaleRepositoryException implements Exception {
 
   @override
   String toString() => message;
+}
+
+bool isCatalogAuthorizationError(Object error) {
+  if (error is AuthException) return true;
+  if (error is PostgrestException) {
+    return const {
+      '401',
+      '403',
+      '42501',
+      'PGRST301',
+    }.contains(error.code?.toUpperCase());
+  }
+  return false;
 }
