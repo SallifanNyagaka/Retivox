@@ -151,6 +151,8 @@ export default async function EmployeeNewTransactionPage() {
               products={products}
               currency={currency}
               initialRequestId={randomUUID()}
+              businessId={employeeProfile.businessId}
+              branchId={employeeProfile.branchId}
               offlineQueueEnabled
               manualPaymentOptions={manualPaymentOptions}
               paymentConfigCacheKey={`${user.id}:${employeeProfile.businessId}`}

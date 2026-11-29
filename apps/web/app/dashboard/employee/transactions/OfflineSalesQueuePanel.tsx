@@ -5,6 +5,9 @@ import {
   cancelOfflineEmployeeSale,
   listOfflineEmployeeSales,
   retryOfflineEmployeeSale,
+  releaseOfflineSaleCorrectionReview,
+  saveOfflineSalePriceCorrection,
+  verifyOfflineSaleBeforeCorrection,
   type OfflineEmployeeSaleQueueItem,
 } from '../../../../lib/pwa/offlineEmployeeSales'
 import { createClient } from '../../../../lib/supabase/client'
@@ -84,6 +87,75 @@ export default function OfflineSalesQueuePanel({ userId, currency }: { userId: s
     }
   }
 
+  async function reviewCorrection(sale: OfflineEmployeeSaleQueueItem) {
+    setBusyId(sale.id)
+    setMessage(null)
+    let ownsReviewClaim = false
+    try {
+      const { data } = await createClient().auth.getSession()
+      if (data.session?.user.id !== userId) {
+        setMessage('Sign in as the employee who recorded this sale before reviewing it.')
+        return
+      }
+      const verification = await verifyOfflineSaleBeforeCorrection(userId, sale.id)
+      if (verification.outcome !== 'not_found') {
+        setMessage(verification.message)
+        await refresh()
+        return
+      }
+      ownsReviewClaim = true
+      const totals: number[] = []
+      for (let index = 0; index < sale.items.length; index++) {
+        const raw = window.prompt(`Enter the confirmed line total for item ${index + 1} from the original receipt. Do not use today's catalog price.`)
+        if (raw === null) return
+        const value = Number(raw)
+        if (!Number.isFinite(value) || value < 0) {
+          setMessage('Each confirmed line total must be a valid non-negative amount.')
+          return
+        }
+        totals.push(Math.round(value * 100) / 100)
+      }
+      const correctedSubtotal = totals.reduce((sum, value) => sum + value, 0)
+      const correctedTotal = Math.round((correctedSubtotal - sale.discountAmount) * 100) / 100
+      if (correctedTotal < 0) {
+        setMessage('The saved discount is greater than the corrected line subtotal. Review the sale without syncing it.')
+        return
+      }
+      const difference = Math.round((correctedTotal - sale.totalAmount) * 100) / 100
+      const differenceText = difference === 0 ? 'No difference.' : `${difference > 0 ? 'Increase' : 'Decrease'}: ${money(Math.abs(difference), currency)}.`
+      const recordedPaid = sale.isCredit ? Number(sale.amountPaid ?? 0) : Number(sale.totalAmount)
+      const paymentDifference = Math.round((correctedTotal - recordedPaid) * 100) / 100
+      const paymentDifferenceText = paymentDifference === 0
+        ? 'No difference from the amount recorded as paid.'
+        : `${paymentDifference > 0 ? 'Remaining difference' : 'Recorded overpayment'} versus amount paid: ${money(Math.abs(paymentDifference), currency)}.`
+      if (!window.confirm(`Original recorded total: ${money(sale.totalAmount, currency)}. Corrected subtotal: ${money(correctedSubtotal, currency)}. Saved discount: ${money(sale.discountAmount, currency)}. Corrected transaction total: ${money(correctedTotal, currency)}. ${differenceText} Amount recorded as paid: ${money(recordedPaid, currency)}. ${paymentDifferenceText} Existing recorded payments and customer balance will not be changed. Confirm these line values from the original sale evidence?`)) return
+      const saved = await saveOfflineSalePriceCorrection(userId, sale.id, totals)
+      if (!saved) {
+        setMessage('Correction was not saved because the sale status changed. Refresh and verify it again.')
+        return
+      }
+      ownsReviewClaim = false
+      if (difference !== 0) {
+        setMessage('Correction saved with the original values retained. The payment difference remains unresolved, so this sale was not synced and no payment or balance was changed.')
+        await refresh()
+        return
+      }
+      const result = await retryOfflineEmployeeSale(userId, sale.id)
+      setMessage(result.needsAttention > 0
+        ? 'Correction saved, but the server still requires review. No payment or balance was changed.'
+        : 'Correction saved and sync was retried. Review the sale status before taking further action.')
+      await refresh()
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not safely review this sale.')
+    } finally {
+      if (ownsReviewClaim) {
+        await releaseOfflineSaleCorrectionReview(userId, sale.id)
+        await refresh()
+      }
+      setBusyId(null)
+    }
+  }
+
   if (loading || (sales.length === 0 && !message)) return null
 
   return (
@@ -110,6 +182,11 @@ export default function OfflineSalesQueuePanel({ userId, currency }: { userId: s
                 </p>
               </div>
               <div className="flex gap-2">
+                {sale.status === 'needs_attention' && (
+                  <button type="button" className="btn-outline" disabled={busyId !== null || !online} onClick={() => void reviewCorrection(sale)} style={{ padding: '7px 12px', borderRadius: 8 }}>
+                    Review price
+                  </button>
+                )}
                 <button type="button" className="btn-primary" disabled={busyId !== null || !online} onClick={() => void forceSync(sale.id)} style={{ padding: '7px 12px', borderRadius: 8 }}>
                   {busyId === sale.id ? 'Working…' : 'Force sync'}
                 </button>

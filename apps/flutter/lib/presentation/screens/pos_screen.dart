@@ -1013,6 +1013,11 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
         customerEmail: _customerEmailController.text.trim(),
         dueDate: _creditDueDateController.text.trim(),
       );
+      unawaited(
+        widget.repository.waitForActiveSync(widget.user.id).then((_) {
+          if (mounted) unawaited(_loadSales());
+        }),
+      );
       if (!mounted) return;
       if (checkoutPaymentMethod == 'mpesa_stk') {
         final attempt = await widget.repository.paymentAttemptForLocalSale(
@@ -1408,7 +1413,9 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
               ),
               ...sale.items.map((item) {
                 final quantity = _number(item['quantity']);
-                final lineTotal = _number(item['previewLineTotal']);
+                final lineTotal = _number(
+                  item['netLineTotal'] ?? item['previewLineTotal'],
+                );
                 final itemName = item['name']?.toString() ?? 'Product';
                 final unitName = item['unitName']?.toString();
                 return pw.TableRow(
@@ -1439,6 +1446,21 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
             ],
           ),
           pw.Divider(),
+          if (sale.subtotalAmount != null) ...[
+            pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: pw.Text(
+                'Subtotal  ${widget.user.currency} ${_money.format(sale.subtotalAmount)}',
+              ),
+            ),
+            if ((sale.discountAmount ?? 0) > 0)
+              pw.Align(
+                alignment: pw.Alignment.centerRight,
+                child: pw.Text(
+                  'Discount  -${widget.user.currency} ${_money.format(sale.discountAmount)}',
+                ),
+              ),
+          ],
           pw.Align(
             alignment: pw.Alignment.centerRight,
             child: pw.Text(
@@ -3214,6 +3236,7 @@ class _CartLine {
     'productId': product.productId,
     'uomId': uom['id'],
     'quantity': quantity,
+    'expectedLineTotal': total,
     'recoveryItemId': product.recoveryItemId,
     'name': product.name,
     'unitName': uom['name'],

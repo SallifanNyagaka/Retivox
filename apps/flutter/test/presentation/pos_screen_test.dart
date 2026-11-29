@@ -244,6 +244,37 @@ class _PosHarness {
         request: request,
       );
     }
+    if (path == '/rest/v1/transactions') {
+      final item = recordedRpcBodies.last['p_items'] as List;
+      final first = item.first as Map<String, dynamic>;
+      final quantity = double.parse(first['quantity'].toString());
+      final total = double.parse(first['previewLineTotal'].toString());
+      return http.Response(
+        jsonEncode({
+          'id': '66666666-6666-4666-8666-666666666666',
+          'subtotal': total,
+          'discount_amount': 0,
+          'total_amount': total,
+          'transaction_items': [
+            {
+              'id': '77777777-7777-4777-8777-777777777777',
+              'product_id': first['productId'],
+              'recovery_item_id': first['recoveryItemId'],
+              'uom_id': first['uomId'],
+              'quantity_in_uom': quantity,
+              'base_quantity': quantity,
+              'unit_price_at_sale': total / quantity,
+              'line_total': total,
+              'line_discount_amount': 0,
+              'net_line_total': total,
+            },
+          ],
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+        request: request,
+      );
+    }
     if (path.endsWith('_record_transaction_offline_with_payment_method_v1')) {
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       recordedRpcBodies.add(body);
@@ -656,6 +687,11 @@ void main() {
       await tester.ensureVisible(find.text('Complete sale'));
       await tester.tap(find.text('Complete sale'));
       await _waitForSignal(tester, harness.authGetUserStarted.future);
+      await _pumpUntil(
+        tester,
+        () => find.text('Sale recorded successfully. Saved locally and queued for sync.').evaluate().isNotEmpty,
+      );
+      expect(await database.countSalesForAccount(_ownerId), 1);
 
       harness.serverCatalogs[_branch1] = [
         _product(
@@ -688,6 +724,7 @@ void main() {
           (harness.recordedRpcBodies.single['p_items'] as List).single
               as Map<String, dynamic>;
       expect(rpcItem['previewLineTotal'], 10);
+      expect(rpcItem['expectedLineTotal'], 10);
       harness.releaseSaleRpc.complete();
       await tester.runAsync(() async {
         for (var attempt = 0; attempt < 100; attempt++) {
