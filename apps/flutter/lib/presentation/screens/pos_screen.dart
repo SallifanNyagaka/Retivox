@@ -51,6 +51,7 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
   final _customerPhoneController = TextEditingController();
   final _paymentPhoneController = TextEditingController();
   final _customerEmailController = TextEditingController();
+  final _customerSearchController = TextEditingController();
   final _creditDueDateController = TextEditingController();
   final _connectivity = Connectivity();
   final _money = NumberFormat('#,##0.00', 'en_KE');
@@ -84,6 +85,7 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
   final List<_CartLine> _cart = [];
   List<LocalSale> _sales = [];
   List<Map<String, dynamic>> _manualPaymentOptions = [];
+  List<Map<String, dynamic>> _customers = [];
   bool _loadingManualPaymentOptions = false;
 
   double get _cartTotal => _cart.fold(0, (total, line) => total + line.total);
@@ -111,6 +113,7 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
       unawaited(_loadBranchData());
     }
     unawaited(_loadManualPaymentInstructions());
+    unawaited(_loadCustomers());
     _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
       (results) {
         final networkAvailable = results.any(
@@ -152,6 +155,7 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
     _customerPhoneController.dispose();
     _paymentPhoneController.dispose();
     _customerEmailController.dispose();
+    _customerSearchController.dispose();
     _creditDueDateController.dispose();
     _connectivitySubscription?.cancel();
     _syncTimer?.cancel();
@@ -217,6 +221,71 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
     } finally {
       _loadingManualPaymentOptions = false;
     }
+  }
+
+  Future<void> _loadCustomers() async {
+    try {
+      final customers = await widget.dashboardRepository.loadCustomers(widget.user);
+      if (mounted) setState(() => _customers = customers);
+    } catch (_) {
+      // Customer selection is optional; direct checkout entry remains available.
+    }
+  }
+
+  Widget _buildCustomerPicker() {
+    final query = _customerSearchController.text.trim().toLowerCase();
+    final matches = query.length < 2
+        ? const <Map<String, dynamic>>[]
+        : _customers.where((customer) =>
+            '${customer['name'] ?? ''} ${customer['phone'] ?? ''}'.toLowerCase().contains(query))
+            .take(8).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      TextField(
+        controller: _customerSearchController,
+        decoration: InputDecoration(
+          labelText: 'Find existing customer',
+          helperText: _customers.isEmpty
+              ? 'No saved customer list is available; enter details below.'
+              : _isConnected ? 'Search by name or phone.' : 'Searching the latest encrypted customer cache.',
+          prefixIcon: const Icon(Icons.person_search_outlined),
+        ),
+        onChanged: (_) => setState(() {}),
+      ),
+      if (matches.isNotEmpty) ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 220),
+        child: ListView.builder(
+          shrinkWrap: true,
+          itemCount: matches.length,
+          itemBuilder: (context, index) {
+            final customer = matches[index];
+            final phone = (customer['phone']?.toString() ?? '').replaceAll(RegExp(r'\D'), '');
+            final ambiguous = phone.isNotEmpty && _customers.where((candidate) =>
+              (candidate['phone']?.toString() ?? '').replaceAll(RegExp(r'\D'), '') == phone).length > 1;
+            return ListTile(
+              dense: true,
+              enabled: !ambiguous,
+              title: Text(customer['name']?.toString() ?? 'Customer'),
+              subtitle: Text(ambiguous ? 'Duplicate phone records need review.' :
+                customer['phone']?.toString() ?? customer['email']?.toString() ?? ''),
+              onTap: ambiguous ? null : () {
+                setState(() {
+                  _customerNameController.text = customer['name']?.toString() ?? '';
+                  _customerPhoneController.text = customer['phone']?.toString() ?? '';
+                  _customerEmailController.text = customer['email']?.toString() ?? '';
+                  _customerSearchController.clear();
+                });
+                _scheduleDraftSave();
+              },
+            );
+          },
+        ),
+      ),
+      if (query.length >= 2 && matches.isEmpty)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: Text('No saved match. Enter the customer details below; offline sales associate them when they sync.', style: TextStyle(fontSize: 12)),
+        ),
+    ]);
   }
 
   String? get _selectedManualPaymentMethodId {
@@ -2617,6 +2686,8 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
                                       ),
                                     ),
                                     if (_isCredit) ...[
+                                      _buildCustomerPicker(),
+                                      const SizedBox(height: 8),
                                       TextField(
                                         controller: _customerNameController,
                                         decoration: const InputDecoration(
@@ -2693,6 +2764,24 @@ class _PosScreenState extends State<PosScreen> with WidgetsBindingObserver {
                                         ),
                                       ),
                                     ],
+                                    if (!_isCredit)
+                                      Card(
+                                        margin: EdgeInsets.zero,
+                                        child: ExpansionTile(
+                                          title: const Text('Add customer (optional)'),
+                                          subtitle: const Text('Keep walk-in checkout quick; customer details are optional.'),
+                                          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                                          children: [
+                                            _buildCustomerPicker(),
+                                            const SizedBox(height: 8),
+                                            TextField(controller: _customerNameController, decoration: const InputDecoration(labelText: 'Customer name')),
+                                            const SizedBox(height: 8),
+                                            TextField(controller: _customerPhoneController, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Customer phone')),
+                                            const SizedBox(height: 8),
+                                            TextField(controller: _customerEmailController, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Customer email (optional)')),
+                                          ],
+                                        ),
+                                      ),
 
                                     const SizedBox(height: 16),
                                     Divider(

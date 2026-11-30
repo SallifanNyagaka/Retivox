@@ -13,7 +13,7 @@ import { requireAuth } from '../../../../../lib/auth/helpers'
 import { getEmployeeProfile } from '../../../../../lib/employee/auth'
 import logger from '../../../../../lib/logger'
 import { createClient } from '../../../../../lib/supabase/server'
-import RecordEmployeeTransactionForm, { type EmployeeProductOption, type ManualPaymentInstruction } from './RecordEmployeeTransactionForm'
+import RecordEmployeeTransactionForm, { type CustomerOption, type EmployeeProductOption, type ManualPaymentInstruction } from './RecordEmployeeTransactionForm'
 import { mapEmployeeProductOption, type EmployeeAvailableProductRow } from './productOptions'
 
 /**
@@ -45,16 +45,19 @@ export default async function EmployeeNewTransactionPage() {
   let products: EmployeeProductOption[] = []
   let currency = 'USD'
   let manualPaymentOptions: ManualPaymentInstruction[] = []
+  let customers: CustomerOption[] = []
   let pageError: string | null = null
 
   try {
     const supabase = await createClient()
-    const [businessResponse, productsResponse] = await Promise.all([
+    const [businessResponse, productsResponse, customersResponse] = await Promise.all([
       supabase.from('businesses').select('currency').eq('id', employeeProfile.businessId).single(),
       supabase.rpc('employee_available_products', {
         p_branch_id: employeeProfile.branchId,
       }),
+      supabase.from('customers').select('id,name,phone,email').eq('business_id', employeeProfile.businessId).order('name').limit(200),
     ])
+    if (!customersResponse.error) customers = (customersResponse.data ?? []) as CustomerOption[]
     const paymentMethodsResponse = await supabase.rpc('business_public_payment_methods')
     if (!paymentMethodsResponse.error && Array.isArray(paymentMethodsResponse.data)) {
       manualPaymentOptions = paymentMethodsResponse.data as ManualPaymentInstruction[]
@@ -155,6 +158,7 @@ export default async function EmployeeNewTransactionPage() {
               branchId={employeeProfile.branchId}
               offlineQueueEnabled
               manualPaymentOptions={manualPaymentOptions}
+              customers={customers}
               paymentConfigCacheKey={`${user.id}:${employeeProfile.businessId}`}
             />
           )}
