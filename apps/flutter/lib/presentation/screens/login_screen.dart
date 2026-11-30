@@ -43,6 +43,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _setUpOfflineAccess = false;
   bool _useOfflinePin = false;
   bool _offlineForcedByConnection = false;
+  bool _signInModeWasSelected = false;
   bool? _hasOfflineAccess;
   bool _isCheckingOfflineAccess = false;
   int _offlineLookupRequest = 0;
@@ -81,7 +82,7 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() {
       _isOnline = reachable;
       _isCheckingConnection = false;
-      if (!reachable) {
+      if (!reachable && !_signInModeWasSelected) {
         _offlineForcedByConnection = true;
         if (!_useOfflinePin) {
           _useOfflinePin = true;
@@ -90,7 +91,7 @@ class _LoginScreenState extends State<LoginScreen> {
           _hasOfflineAccess = null;
           checkOfflineAccount = true;
         }
-      } else if (_offlineForcedByConnection) {
+      } else if (reachable && _offlineForcedByConnection && !_signInModeWasSelected) {
         _offlineForcedByConnection = false;
         _useOfflinePin = false;
         _pinController.clear();
@@ -149,6 +150,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _toggleSignInMode() {
     setState(() {
+      _signInModeWasSelected = true;
       _useOfflinePin = !_useOfflinePin;
       _offlineForcedByConnection = false;
       _setUpOfflineAccess = false;
