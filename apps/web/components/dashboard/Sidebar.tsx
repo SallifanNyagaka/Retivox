@@ -124,6 +124,15 @@ function ShieldIcon() {
   )
 }
 
+function AlertIcon() {
+  return (
+    <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+      <path d="M18 8a6 6 0 00-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+      <path d="M10 21h4" />
+    </svg>
+  )
+}
+
 function SettingsIcon() {
   return (
     <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -167,6 +176,8 @@ const ownerNav: { section: string; items: NavItem[] }[] = [
       { label: 'Admins', href: '/dashboard/owner/admins', icon: <UsersIcon /> },
       { label: 'Employees', href: '/dashboard/owner/employees', icon: <UserIcon /> },
       { label: 'Suppliers', href: '/dashboard/owner/suppliers', icon: <UsersIcon /> },
+      { label: 'Customers', href: '/dashboard/owner/customers', icon: <UserIcon /> },
+      { label: 'Notifications', href: '/dashboard/owner/notifications', icon: <AlertIcon /> },
     ],
   },
   {
@@ -208,6 +219,8 @@ const adminNav: { section: string; items: NavItem[] }[] = [
     items: [
       { label: 'Employees', href: '/dashboard/admin/employees', icon: <UserIcon /> },
       { label: 'Suppliers', href: '/dashboard/admin/suppliers', icon: <UsersIcon /> },
+      { label: 'Customers', href: '/dashboard/admin/customers', icon: <UserIcon /> },
+      { label: 'Notifications', href: '/dashboard/admin/notifications', icon: <AlertIcon /> },
     ],
   },
   {

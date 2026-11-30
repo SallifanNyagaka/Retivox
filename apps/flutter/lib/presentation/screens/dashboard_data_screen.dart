@@ -588,6 +588,7 @@ class _DashboardDataScreenState extends State<DashboardDataScreen> {
 
   String get _title => switch (widget.section) {
     'branches' => 'Branches',
+    'customers' => 'Customers',
     'stock' => 'Inventory',
     'products' => 'Products',
     'transactions' => 'Transactions',
@@ -1221,6 +1222,7 @@ class _DashboardDataScreenState extends State<DashboardDataScreen> {
   }
 
   String get _subtitle => switch (widget.section) {
+    'customers' => 'Business customer directory. Purchase history uses the current transaction snapshot and existing access rules.',
     'branches' => 'Branches assigned to this account. Access is determined by the signed-in role.',
     'stock' => 'Current inventory for authorized branches. This view currently loads up to 500 inventory rows.',
     'products' => 'Business product catalog available to this role. This view currently loads up to 500 products.',
@@ -1332,6 +1334,7 @@ class _DashboardDataScreenState extends State<DashboardDataScreen> {
     }
 
     return switch (widget.section) {
+      'customers' => _customerCards(rows),
       'branches' => _branchCards(rows),
       'stock' => _stockTable(context, rows),
       'products' => _productsTable(_filter(rows), allProducts: rows),
@@ -1343,6 +1346,67 @@ class _DashboardDataScreenState extends State<DashboardDataScreen> {
       'damages' => _damagesTable(rows),
       _ => const SizedBox.shrink(),
     };
+  }
+
+  Widget _customerCards(List<Map<String, dynamic>> rows) => Column(
+    children: [
+      for (final row in _filter(rows))
+        Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+            title: Text(row['name']?.toString() ?? 'Customer'),
+            subtitle: Text([
+              if ((row['phone']?.toString() ?? '').isNotEmpty) row['phone'].toString(),
+              if ((row['email']?.toString() ?? '').isNotEmpty) row['email'].toString(),
+              '${row['purchase_count'] ?? 0} purchases · ${NumberFormat.currency(name: widget.user.currency).format(_number(row['purchase_value']))}',
+            ].join(' · ')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _showCustomerPurchases(row),
+          ),
+        ),
+    ],
+  );
+
+  Future<void> _showCustomerPurchases(Map<String, dynamic> customer) async {
+    try {
+      final purchases = await widget.repository.loadCustomerPurchaseHistory(
+        widget.user,
+        customer['id']?.toString() ?? '',
+      );
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(customer['name']?.toString() ?? 'Customer'),
+          content: SizedBox(
+            width: 520,
+            child: ListView(shrinkWrap: true, children: [
+              Text(customer['phone']?.toString() ?? 'No phone'),
+              if ((customer['email']?.toString() ?? '').isNotEmpty) Text(customer['email'].toString()),
+              const Divider(),
+              if (purchases.isEmpty) const Text('No purchase history is available in this device snapshot.'),
+              for (final purchase in purchases.take(30)) ExpansionTile(
+                title: Text(NumberFormat.currency(name: widget.user.currency).format(_number(purchase['total_amount']))),
+                subtitle: Text('${_dateTime(purchase['recorded_at'])} · ${purchase['status'] ?? 'recorded'}'),
+                children: [
+                  for (final item in (purchase['transaction_items'] as List? ?? const []).whereType<Map>())
+                    ListTile(
+                      dense: true,
+                      title: Text(((item['products'] as Map?)?['name'] ?? 'Product').toString()),
+                      subtitle: Text('${item['quantity_in_uom'] ?? item['quantity']} × ${NumberFormat.currency(name: widget.user.currency).format(_number(item['unit_price_at_sale']))}'),
+                      trailing: Text(NumberFormat.currency(name: widget.user.currency).format(_number(item['line_total']))),
+                    ),
+                ],
+              ),
+            ]),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+        ),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not load purchase history: $error')));
+    }
   }
 
   Widget _cashDepositsList(List<Map<String, dynamic>> rows) {

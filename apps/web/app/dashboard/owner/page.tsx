@@ -385,7 +385,7 @@ export default async function OwnerDashboardPage() {
   const supabase = await createClient()
 
   // Fetch all data in parallel for performance
-  const [businessResponse, metrics, branches, stockAlerts, approvals, transactions, operationalAlerts, receivableResponse] = await Promise.all([
+  const [businessResponse, metrics, branches, stockAlerts, approvals, transactions, operationalAlerts, receivableResponse, customerCountResponse, topCustomersResponse] = await Promise.all([
     supabase.from('businesses').select('currency, subscription_status, subscriptions(plan, status, cancelled_at, current_period_end)').eq('id', businessId).single(),
     getOwnerMetrics(businessId),
     getBranchSummaries(businessId),
@@ -394,6 +394,8 @@ export default async function OwnerDashboardPage() {
     getRecentTransactions(businessId),
     getOperationalAlerts(profile.id, businessId, { minimumRole: 'admin', baseHref: '/dashboard/owner', limit: 8 }),
     supabase.from('receivable_account_balances').select('balance_due').eq('business_id', businessId).gt('balance_due', 0),
+    supabase.from('customers').select('id', { count: 'exact', head: true }).eq('business_id', businessId),
+    supabase.rpc('customer_purchase_rankings_v1', { p_from: null, p_to: null, p_branch_id: null, p_customer_id: null }),
   ])
 
   if (businessResponse.error) {
@@ -433,6 +435,8 @@ export default async function OwnerDashboardPage() {
   const typedPayments = approvals.payments as PendingPayment[]
   const typedPrices = approvals.prices as PendingPrice[]
   const typedTransactions = transactions as Transaction[]
+  if (topCustomersResponse.error) throw new Error('Customer ranking could not be loaded')
+  const topCustomers = (topCustomersResponse.data ?? []) as Array<{ customer_id: string; customer_name: string; purchase_value: number; purchase_count: number }>
 
   return (
     <div className="flex flex-col gap-6">
@@ -481,39 +485,39 @@ export default async function OwnerDashboardPage() {
       ) : null}
 
       {/* Metric cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-7 gap-4">
-        <MetricCard
+      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 168px), 1fr))' }}>
+        <Link href="/dashboard/owner/transactions" aria-label="View today's sales" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard
           label="Total sales today"
           value={formatCurrency(metrics.totalRevenue, currency)}
           deltaType="neutral"
           icon={<RevenueIcon />}
-        />
-        <MetricCard
+        /></Link>
+        <Link href="/dashboard/owner/transactions" aria-label="View verified sales" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard
           label="Verified sales"
           value={formatCurrency(metrics.verifiedSales, currency)}
           deltaType="neutral"
           icon={<RevenueIcon />}
-        />
-        <MetricCard
+        /></Link>
+        <Link href="/dashboard/owner/transactions" aria-label="Review unverified sales" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard
           label="Unverified sales"
           value={formatCurrency(metrics.unverifiedSales, currency)}
           deltaType={metrics.unverifiedSales > 0 ? 'down' : 'neutral'}
           valueColor={metrics.unverifiedSales > 0 ? 'var(--color-accent)' : 'var(--color-text-primary)'}
           icon={<RevenueIcon />}
-        />
-        <MetricCard
+        /></Link>
+        <Link href="/dashboard/owner/transactions" aria-label="View today's transactions" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard
           label="Transactions today"
           value={metrics.txCount.toString()}
           deltaType="neutral"
           icon={<TxIcon />}
-        />
-        <MetricCard
+        /></Link>
+        <Link href="/dashboard/owner/branches" aria-label="Manage branches" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard
           label="Active branches"
           value={typedBranches.filter(b => b.is_active).length.toString()}
           deltaType="neutral"
           icon={<StoreIcon />}
-        />
-        <MetricCard
+        /></Link>
+        <Link href="/dashboard/owner/transactions" aria-label="Review pending approvals" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard
           label="Pending approvals"
           value={metrics.pendingApprovals.toString()}
           deltaType={metrics.pendingApprovals > 0 ? 'down' : 'neutral'}
@@ -523,11 +527,15 @@ export default async function OwnerDashboardPage() {
               : 'var(--color-text-primary)'
           }
           icon={<AlertIcon />}
-        />
-        <Link href="/dashboard/owner/receivables" aria-label="View outstanding credit balances">
-          <MetricCard label="Total lent (outstanding)" value={formatCurrency(totalLent, currency)} deltaType={totalLent > 0 ? 'down' : 'neutral'} icon={<RevenueIcon />} />
-        </Link>
+        /></Link>
+        <Link href="/dashboard/owner/receivables" aria-label="View outstanding credit balances" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard label="Total lent (outstanding)" value={formatCurrency(totalLent, currency)} deltaType={totalLent > 0 ? 'down' : 'neutral'} icon={<RevenueIcon />} /></Link>
+        <Link href="/dashboard/owner/customers" aria-label="Open customer directory" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard label="Customers" value={String(customerCountResponse.count ?? 0)} deltaType="neutral" icon={<StoreIcon />} /></Link>
       </div>
+
+      <Card padding="md">
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><CardHeader title="Top purchasing customers" /><p className="m-0 text-xs text-gray-500">Ranked by retained purchase value. Credit repayments are not counted as new purchases.</p></div><Link href="/dashboard/owner/customers" className="btn-outline rounded-lg px-3 py-2">View rankings</Link></div>
+        {topCustomers.length === 0 ? <p className="mt-3 text-sm text-gray-500">No completed customer purchases yet.</p> : <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{topCustomers.slice(0, 3).map((customer, index) => <Link key={customer.customer_id} href={`/dashboard/owner/customers/${customer.customer_id}`} className="flex min-w-0 items-center gap-3 rounded-lg border p-3 hover:border-emerald-500"><span className="font-bold text-emerald-800">{index + 1}</span><span className="min-w-0 flex-1"><strong className="block truncate">{customer.customer_name}</strong><span className="text-xs text-gray-500">{Number(customer.purchase_count)} purchases</span></span><strong className="shrink-0 text-sm">{formatCurrency(Number(customer.purchase_value), currency)}</strong></Link>)}</div>}
+      </Card>
 
       <Card padding="md">
         <CardHeader title="Payments received today" />

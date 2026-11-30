@@ -88,6 +88,8 @@ export type ManualPaymentInstruction = {
   configuration_version: number
 }
 
+export type CustomerOption = { id: string; name: string; phone: string | null; email: string | null }
+
 function ManualPaymentInstructions({
   option,
   onCopy,
@@ -145,6 +147,7 @@ type Props = {
   offlineQueueEnabled?: boolean
   manualPaymentOptions?: ManualPaymentInstruction[]
   paymentConfigCacheKey?: string
+  customers?: CustomerOption[]
 }
 
 type PreviewPricing = {
@@ -427,6 +430,7 @@ export default function RecordEmployeeTransactionForm({
   offlineQueueEnabled = false,
   manualPaymentOptions: initialManualPaymentOptions = [],
   paymentConfigCacheKey,
+  customers = [],
 }: Props) {
   const router = useRouter()
   const previousPending = useRef(false)
@@ -453,6 +457,7 @@ export default function RecordEmployeeTransactionForm({
   const [amountPaid, setAmountPaid] = useState('')
   const [amountTendered, setAmountTendered] = useState('')
   const [customerEmail, setCustomerEmail] = useState('')
+  const [customerSearch, setCustomerSearch] = useState('')
   const [dueDate, setDueDate] = useState('')
   const [discountAmount, setDiscountAmount] = useState('0')
   const [customerName, setCustomerName] = useState('')
@@ -1378,7 +1383,30 @@ export default function RecordEmployeeTransactionForm({
           </section>
         ) : null}
 
-        {(!splitPaymentMode || isCredit || splitPayments.some((payment) => payment.paymentMethod === 'pesapal')) && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {(!splitPaymentMode || isCredit || splitPayments.some((payment) => payment.paymentMethod === 'pesapal')) && <>
+          {customers.length > 0 && <section className="rounded-xl border p-3 text-left" style={{ borderColor: 'var(--color-border)' }} aria-label="Optional customer">
+            <label className="flex flex-col gap-2 text-left" style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
+              Find an existing customer
+              <input type="search" value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} placeholder="Search by name or phone" style={inputStyle} />
+            </label>
+            {customerSearch.trim() && <div className="mt-2 grid max-h-48 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+              {customers.filter((customer) => `${customer.name} ${customer.phone ?? ''}`.toLocaleLowerCase().includes(customerSearch.trim().toLocaleLowerCase())).slice(0, 8).map((customer) => {
+                const normalizedPhone = (customer.phone ?? '').replace(/\D/g, '')
+                const ambiguous = normalizedPhone.length > 0 && customers.filter((candidate) => candidate.phone?.replace(/\D/g, '') === normalizedPhone).length > 1
+                return <button key={customer.id} type="button" disabled={ambiguous} onClick={() => {
+                  setCustomerName(customer.name)
+                  setCustomerPhone(customer.phone ?? '')
+                  setCustomerEmail(customer.email ?? '')
+                  setCustomerSearch('')
+                }} className="rounded-lg border p-2 text-left disabled:cursor-not-allowed disabled:opacity-60" style={{ borderColor: 'var(--color-border)', background: 'var(--color-background)' }}>
+                  <span className="block font-semibold">{customer.name}</span><span className="block text-xs" style={{ color: 'var(--color-text-muted)' }}>{customer.phone ?? customer.email ?? 'No contact details'}{ambiguous ? ' · duplicate phone; ask an administrator to review' : ''}</span>
+                </button>
+              })}
+              {!customers.some((customer) => `${customer.name} ${customer.phone ?? ''}`.toLocaleLowerCase().includes(customerSearch.trim().toLocaleLowerCase())) && <p className="m-0 text-xs" style={{ color: 'var(--color-text-muted)' }}>No saved customer matches. Enter the details below to register this customer with the sale.</p>}
+            </div>}
+            {(customerName || customerPhone || customerEmail) && <button type="button" onClick={() => { setCustomerName(''); setCustomerPhone(''); setCustomerEmail('') }} className="mt-2 text-xs underline">Remove customer from this sale</button>}
+          </section>}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-2 text-left" style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
             Customer name {isCredit ? 'required for credit' : 'optional'}
             <input value={customerName} onChange={(event) => setCustomerName(event.target.value)} style={inputStyle} />
@@ -1427,7 +1455,8 @@ export default function RecordEmployeeTransactionForm({
               <option value="cash">Cash</option>
             </select>
           </label>}
-        </div>}
+          </div>
+        </>}
 
         {!splitPaymentMode && paymentMethod === 'mpesa_manual' && (!isCredit || Number(amountPaid) > 0) && (
           <ManualPaymentInstructions option={selectedManualPaymentOption} onCopy={() => { void copyManualPaymentDetails() }} />

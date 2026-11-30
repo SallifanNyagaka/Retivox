@@ -2828,8 +2828,9 @@ class DashboardRepository {
           final rows = _normalizeRows(
             await supabase
                 .from('notifications')
-                .select('id, type, title, body, metadata, is_read, created_at')
+                .select('id, type, title, body, metadata, is_read, dismissed_at, created_at')
                 .eq('recipient_id', user.id)
+                .isFilter('dismissed_at', null)
                 .order('created_at', ascending: false)
                 .range(0, 49),
           );
@@ -2841,8 +2842,107 @@ class DashboardRepository {
       }
     }
     final cached = await vault.readCachedValue<List<dynamic>>(user, cacheKey);
-    return cached?.whereType<Map>().map(Map<String, dynamic>.from).toList() ??
+    return cached?.whereType<Map>().map(Map<String, dynamic>.from)
+            .where((row) => row['dismissed_at'] == null).toList() ??
         const [];
+  }
+
+  Future<List<Map<String, dynamic>>> loadCustomers(RetivoxUser user) async {
+    const cacheKey = 'dashboard:customers';
+    final supabase = client;
+    if (supabase != null) {
+      try {
+        final authUser = await supabase.auth.getUser().timeout(
+          const Duration(seconds: 6),
+        );
+        if (authUser.user?.id == user.id) {
+          final rows = _normalizeRows(
+            await supabase
+                .from('customers')
+                .select('id, name, phone, email')
+                .eq('business_id', user.businessId)
+                .order('name')
+                .range(0, 199),
+          );
+          await vault.cacheValue(user, cacheKey, rows);
+          return rows;
+        }
+      } catch (error) {
+        if (!_isNetworkError(error)) rethrow;
+      }
+    }
+    final cached = await vault.readCachedValue<List<dynamic>>(user, cacheKey);
+    return cached?.whereType<Map>().map(Map<String, dynamic>.from).toList() ?? const [];
+  }
+
+  Future<List<Map<String, dynamic>>> loadCustomerPurchaseHistory(
+    RetivoxUser user,
+    String customerId,
+  ) async {
+    if (!_isUuid(customerId)) return const [];
+    final cacheKey = 'dashboard:customer-history:$customerId';
+    final supabase = client;
+    if (supabase != null && await isBackendReachable()) {
+      try {
+        final authUser = await supabase.auth.getUser().timeout(const Duration(seconds: 6));
+        if (authUser.user?.id == user.id) {
+          final rows = _normalizeRows(await supabase
+              .from('transactions')
+              .select('id,total_amount,status,recorded_at,branch_id,customer_id,branches(name),transaction_items(quantity,quantity_in_uom,unit_price_at_sale,line_total,products(name,sku))')
+              .eq('business_id', user.businessId)
+              .eq('customer_id', customerId)
+              .not('status', 'in', '(voided,rejected,cancelled)')
+              .order('recorded_at', ascending: false)
+              .range(0, 49));
+          await vault.cacheValue(user, cacheKey, rows);
+          return rows;
+        }
+      } catch (error) {
+        if (!_isNetworkError(error)) rethrow;
+      }
+    }
+    final saved = await vault.readCachedValue<List<dynamic>>(user, cacheKey);
+    if (saved != null) return saved.whereType<Map>().map(Map<String, dynamic>.from).toList();
+    final recent = await vault.readCachedValue<List<dynamic>>(user, 'dashboard:transactions');
+    return recent?.whereType<Map>().map(Map<String, dynamic>.from)
+            .where((row) => row['customer_id']?.toString() == customerId &&
+                !const ['voided', 'rejected', 'cancelled'].contains(row['status']))
+            .take(50).toList() ?? const [];
+  }
+
+  Future<void> markNotificationRead(RetivoxUser user, String id) async {
+    final supabase = await _requireOnlineRole(user, [
+      RetivoxRole.owner,
+      RetivoxRole.admin,
+      RetivoxRole.employee,
+    ]);
+    await supabase.from('notifications').update({'is_read': true})
+        .eq('id', id).eq('recipient_id', user.id)
+        .eq('business_id', user.businessId);
+  }
+
+  Future<void> dismissNotification(RetivoxUser user, String id) async {
+    final supabase = await _requireOnlineRole(user, [
+      RetivoxRole.owner,
+      RetivoxRole.admin,
+      RetivoxRole.employee,
+    ]);
+    await supabase.from('notifications').update({
+      'is_read': true,
+      'dismissed_at': DateTime.now().toUtc().toIso8601String(),
+    }).eq('id', id).eq('recipient_id', user.id)
+        .eq('business_id', user.businessId);
+  }
+
+  Future<void> markAllNotificationsRead(RetivoxUser user) async {
+    final supabase = await _requireOnlineRole(user, [
+      RetivoxRole.owner,
+      RetivoxRole.admin,
+      RetivoxRole.employee,
+    ]);
+    await supabase.from('notifications').update({'is_read': true})
+        .eq('recipient_id', user.id).eq('business_id', user.businessId)
+        .eq('is_read', false).isFilter('dismissed_at', null);
   }
 
   Future<void> saveRecurringExpenseTemplate(
@@ -5560,6 +5660,30 @@ class DashboardRepository {
     }
 
     switch (section) {
+      case 'customers':
+        final responses = await Future.wait<Object>([
+          supabase.from('customers')
+              .select('id,name,phone,email,last_purchase_at')
+              .eq('business_id', user.businessId)
+              .order('name').range(0, 199),
+          supabase.rpc('customer_purchase_rankings_v1', params: {
+            'p_from': null,
+            'p_to': null,
+            'p_branch_id': null,
+            'p_customer_id': null,
+          }),
+        ]);
+        final customers = _normalizeRows(responses[0]);
+        final rankings = _normalizeRows(responses[1]);
+        final rankingById = {for (final row in rankings) row['customer_id'].toString(): row};
+        return customers.map((customer) {
+          final ranking = rankingById[customer['id'].toString()];
+          return {
+            ...customer,
+            'purchase_value': ranking?['purchase_value'] ?? 0,
+            'purchase_count': ranking?['purchase_count'] ?? 0,
+          };
+        }).toList();
       case 'branches':
         if (user.role == RetivoxRole.owner) {
           final response = await supabase

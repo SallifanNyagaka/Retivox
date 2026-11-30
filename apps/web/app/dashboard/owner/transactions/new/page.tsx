@@ -10,7 +10,7 @@ import { getDashboardSalePageData } from '../../../../../lib/dashboard/recordTra
 import { recordOwnerTransaction } from '../../../../../lib/dashboard/recordTransactionAction'
 import { createClient } from '../../../../../lib/supabase/server'
 import { Card, CardHeader } from '../../../../../components/ui/Card'
-import RecordEmployeeTransactionForm, { type ManualPaymentInstruction } from '../../../employee/transactions/new/RecordEmployeeTransactionForm'
+import RecordEmployeeTransactionForm, { type CustomerOption, type ManualPaymentInstruction } from '../../../employee/transactions/new/RecordEmployeeTransactionForm'
 
 type SearchParams = Promise<{
   branch?: string
@@ -27,10 +27,14 @@ export default async function OwnerNewTransactionPage({ searchParams }: { search
   const params = await searchParams
   const data = await getDashboardSalePageData(profile.id, businessId, 'owner', params.branch, 'owner_record_transaction')
   const supabase = await createClient()
-  const manualMethods = await supabase.rpc('business_public_payment_methods')
+  const [manualMethods, customerResponse] = await Promise.all([
+    supabase.rpc('business_public_payment_methods'),
+    supabase.from('customers').select('id,name,phone,email').eq('business_id', businessId).order('name').limit(200),
+  ])
   const manualPaymentOptions = !manualMethods.error && Array.isArray(manualMethods.data)
     ? manualMethods.data as ManualPaymentInstruction[]
     : []
+  const customers = !customerResponse.error ? (customerResponse.data ?? []) as CustomerOption[] : []
   const selectedBranch = data.branches.find((branch) => branch.id === data.selectedBranchId) ?? null
 
   return (
@@ -114,6 +118,7 @@ export default async function OwnerNewTransactionPage({ searchParams }: { search
                 submitLabel="Record transaction"
                 pendingMessage="Recording verified transaction..."
                 manualPaymentOptions={manualPaymentOptions}
+                customers={customers}
                 paymentConfigCacheKey={`${profile.id}:${businessId}`}
               />
             )}
