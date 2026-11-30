@@ -193,7 +193,7 @@ BEGIN
     'notifications_created', v_notices
   );
 END;
-$function$
+$function$;
 REVOKE ALL ON FUNCTION public.process_subscription_lifecycle() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.process_subscription_lifecycle() TO service_role;
 COMMIT;
