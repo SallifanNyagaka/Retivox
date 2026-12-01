@@ -18,6 +18,7 @@ class RetivoxCard extends StatelessWidget {
     required this.child,
     this.padding = RetivoxCardPadding.md,
     this.hoverable = false,
+    this.onTap,
     this.backgroundColor,
     this.borderColor,
     super.key,
@@ -26,6 +27,7 @@ class RetivoxCard extends StatelessWidget {
   final Widget child;
   final RetivoxCardPadding padding;
   final bool hoverable;
+  final VoidCallback? onTap;
   final Color? backgroundColor;
   final Color? borderColor;
 
@@ -33,10 +35,14 @@ class RetivoxCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final surface = backgroundColor ?? (isDark ? RetivoxTheme.surfaceDark : RetivoxTheme.surfaceLight);
-    final border = borderColor ?? (isDark ? RetivoxTheme.borderDark : RetivoxTheme.borderLight);
+    final surface =
+        backgroundColor ??
+        (isDark ? RetivoxTheme.surfaceDark : RetivoxTheme.surfaceLight);
+    final border =
+        borderColor ??
+        (isDark ? RetivoxTheme.borderDark : RetivoxTheme.borderLight);
 
-    return Container(
+    final card = Container(
       decoration: BoxDecoration(
         color: surface,
         borderRadius: BorderRadius.circular(RetivoxTheme.radiusCard),
@@ -45,6 +51,17 @@ class RetivoxCard extends StatelessWidget {
       ),
       padding: EdgeInsets.all(padding.value),
       child: child,
+    );
+    if (onTap == null) return card;
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(RetivoxTheme.radiusCard),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(RetivoxTheme.radiusCard),
+        mouseCursor: SystemMouseCursors.click,
+        child: card,
+      ),
     );
   }
 }
@@ -66,8 +83,12 @@ class RetivoxCardHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final textColor = isDark ? RetivoxTheme.textPrimaryDark : RetivoxTheme.textPrimaryLight;
-    final mutedColor = isDark ? RetivoxTheme.textMutedDark : RetivoxTheme.textMutedLight;
+    final textColor = isDark
+        ? RetivoxTheme.textPrimaryDark
+        : RetivoxTheme.textPrimaryLight;
+    final mutedColor = isDark
+        ? RetivoxTheme.textMutedDark
+        : RetivoxTheme.textMutedLight;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
@@ -93,10 +114,7 @@ class RetivoxCardHeader extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     subtitle!,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: mutedColor,
-                    ),
+                    style: TextStyle(fontSize: 12, color: mutedColor),
                   ),
                 ],
               ],

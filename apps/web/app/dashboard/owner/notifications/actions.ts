@@ -63,9 +63,10 @@ export async function markNotificationRead(formData: FormData) {
   const { profile, supabase, notification, prefix } = await ownedNotification(formData);
   const { error } = await supabase
     .from("notifications")
-    .update({ is_read: true })
+    .update({ is_read: true, dismissed_at: new Date().toISOString() })
     .eq("id", notification.id)
-    .eq("recipient_id", profile.id);
+    .eq("recipient_id", profile.id)
+    .eq("business_id", profile.business_id);
   if (error) redirect(`${prefix}/notifications?error=save`);
   redirect(destination(notification.type, notification.metadata, prefix));
 }
@@ -91,10 +92,9 @@ export async function markAllNotificationsRead() {
   const supabase = await createClient();
   const { error } = await supabase
     .from("notifications")
-    .update({ is_read: true })
+    .update({ is_read: true, dismissed_at: new Date().toISOString() })
     .eq("recipient_id", profile.id)
     .eq("business_id", profile.business_id)
-    .eq("is_read", false)
     .is("dismissed_at", null);
   const prefix =
     profile.global_role === GlobalRole.Admin

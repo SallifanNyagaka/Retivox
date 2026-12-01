@@ -7,6 +7,7 @@
  */
 
 import { requireRole } from '../../../lib/auth/helpers'
+import Link from 'next/link'
 import { getAccessibleBranchIds } from '../../../lib/auth/branchAccess'
 import { createClient } from '../../../lib/supabase/server'
 import { getStockAlerts } from '../../../lib/data/owner'
@@ -566,10 +567,10 @@ export default async function AdminDashboardPage() {
 
         {/* Summary metrics */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <MetricCard label="Branches assigned" value={String(assignedBranches.length)} icon={<BranchIcon />} />
-          <MetricCard label="Sales today" value={String(todayTransactions.length)} icon={<SalesIcon />} />
-          <MetricCard label="Revenue today" value={formatMoney(todayRevenue, currency)} icon={<SalesIcon />} />
-          <MetricCard label="Low-stock alerts" value={String(lowStockItems.length)} icon={<StockIcon />} />
+          <Link href="/dashboard/admin/branches" aria-label="View assigned branches" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard label="Branches assigned" value={String(assignedBranches.length)} icon={<BranchIcon />} /></Link>
+          <Link href="/dashboard/admin/transactions" aria-label="View today's sales" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard label="Sales today" value={String(todayTransactions.length)} icon={<SalesIcon />} /></Link>
+          <Link href="/dashboard/admin/transactions" aria-label="View today's revenue transactions" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard label="Revenue today" value={formatMoney(todayRevenue, currency)} icon={<SalesIcon />} /></Link>
+          <Link href="/dashboard/admin/stock" aria-label="Review low-stock alerts" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard label="Low-stock alerts" value={String(lowStockItems.length)} icon={<StockIcon />} /></Link>
         </div>
 
         {/* Branch coverage */}

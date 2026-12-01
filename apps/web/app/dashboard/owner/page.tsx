@@ -538,7 +538,10 @@ export default async function OwnerDashboardPage() {
       </Card>
 
       <Card padding="md">
-        <CardHeader title="Payments received today" />
+        <div className="flex items-center justify-between gap-3">
+          <CardHeader title="Payments received today" />
+          <Link href="/dashboard/owner/finances" className="btn-outline rounded-lg px-3 py-2">View finances</Link>
+        </div>
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
           {Object.entries(metrics.paymentMethodsToday).length === 0 ? <span style={{ color: 'var(--color-text-muted)' }}>No payments recorded today.</span> : Object.entries(metrics.paymentMethodsToday).map(([method, amount]) => (
             <span key={method} style={{ color: 'var(--color-text-primary)' }}><strong>{method.replace(/_/g, ' ')}:</strong> {formatCurrency(amount, currency)}</span>
@@ -550,7 +553,7 @@ export default async function OwnerDashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2">
           <Card padding="md">
-            <CardHeader title="Branch overview" />
+            <div className="flex items-center justify-between gap-3"><CardHeader title="Branch overview" /><Link href="/dashboard/owner/branches" className="btn-outline rounded-lg px-3 py-2">View branches</Link></div>
             {typedBranches.length === 0 ? (
               <p style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
                 No branches yet. Add your first branch to get started.
@@ -566,7 +569,7 @@ export default async function OwnerDashboardPage() {
         </div>
 
         <Card padding="md">
-          <CardHeader title="Stock alerts" />
+          <div className="flex items-center justify-between gap-3"><CardHeader title="Stock alerts" /><Link href="/dashboard/owner/stock" className="btn-outline rounded-lg px-3 py-2">Review stock</Link></div>
           {typedAlerts.length === 0 ? (
             <p style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
               All stock levels are healthy.
@@ -586,7 +589,7 @@ export default async function OwnerDashboardPage() {
       {/* Pending approvals + Recent transactions */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card padding="md">
-          <CardHeader title="Pending approvals" />
+          <div className="flex items-center justify-between gap-3"><CardHeader title="Pending approvals" /><Link href="/dashboard/owner/transactions" className="btn-outline rounded-lg px-3 py-2">Review</Link></div>
           {typedPayments.length === 0 && typedPrices.length === 0 ? (
             <p style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
               No pending approvals. You&apos;re all caught up.
@@ -612,7 +615,7 @@ export default async function OwnerDashboardPage() {
         </Card>
 
         <Card padding="md">
-          <CardHeader title="Recent transactions" />
+          <div className="flex items-center justify-between gap-3"><CardHeader title="Recent transactions" /><Link href="/dashboard/owner/transactions" className="btn-outline rounded-lg px-3 py-2">View history</Link></div>
           {typedTransactions.length === 0 ? (
             <p style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
               No transactions yet today.

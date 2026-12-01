@@ -4,6 +4,7 @@
  */
 
 import { useRouter, useSearchParams } from 'next/navigation'
+import { useTransition } from 'react'
 
 type BranchOption = {
   id: string
@@ -28,6 +29,7 @@ const periods: Array<{ id: Props['selectedPeriod']; label: string }> = [
 export default function FinanceFilters({ branches, selectedBranchId, selectedPeriod }: Props) {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const [isPending, startTransition] = useTransition()
 
   const updateFilter = (key: 'period' | 'branch', value: string) => {
     const params = new URLSearchParams(searchParams.toString())
@@ -38,11 +40,13 @@ export default function FinanceFilters({ branches, selectedBranchId, selectedPer
       params.set(key, value)
     }
 
-    router.push(`/dashboard/owner/finances${params.toString() ? `?${params.toString()}` : ''}`)
+    startTransition(() => {
+      router.push(`/dashboard/owner/finances${params.toString() ? `?${params.toString()}` : ''}`)
+    })
   }
 
   return (
-    <div className="rounded-xl border bg-[var(--color-surface)] p-3" style={{ borderColor: 'var(--color-border)' }}>
+    <div className="rounded-xl border bg-[var(--color-surface)] p-3" style={{ borderColor: 'var(--color-border)' }} aria-busy={isPending}>
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap gap-2">
           {periods.map((period) => {
@@ -86,6 +90,12 @@ export default function FinanceFilters({ branches, selectedBranchId, selectedPer
           </select>
         </label>
       </div>
+      {isPending && (
+        <div role="status" aria-live="polite" className="mt-3 flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
+          <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-r-transparent" />
+          Updating financial summary…
+        </div>
+      )}
     </div>
   )
 }

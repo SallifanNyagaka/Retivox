@@ -107,25 +107,31 @@ function StockIcon() {
 /**
  * Compact metric card used on the stock dashboard.
  */
-function MetricCard({ label, value, icon, color }: { label: string; value: string; icon: React.ReactNode; color: string }) {
+function MetricCard({ label, value, icon, color, onClick, selected }: { label: string; value: string; icon: React.ReactNode; color: string; onClick: () => void; selected: boolean }) {
   return (
-    <div
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
       style={{
+        width: '100%',
+        textAlign: 'left',
+        cursor: 'pointer',
         backgroundColor: 'var(--color-surface)',
-        border: '1px solid var(--color-border)',
+        border: `1px solid ${selected ? 'var(--color-primary)' : 'var(--color-border)'}`,
         borderRadius: 'var(--radius-card)',
-        padding: 16,
+        padding: 12,
         display: 'flex',
         flexDirection: 'column',
-        gap: 8,
+        gap: 6,
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <div style={{ color, opacity: 0.7 }}>{icon}</div>
         <span style={{ fontSize: 12, color: 'var(--color-text-muted)', fontWeight: 500 }}>{label}</span>
       </div>
-      <p style={{ fontSize: 28, fontWeight: 700, color, margin: 0 }}>{value}</p>
-    </div>
+      <p style={{ fontSize: 24, fontWeight: 700, color, margin: 0 }}>{value}</p>
+    </button>
   )
 }
 
@@ -327,6 +333,7 @@ export default function StockPageClient({
 }) {
   const router = useRouter()
   const [selectedBranch, setSelectedBranch] = useState<string | null>(null)
+  const [stockQuickFilter, setStockQuickFilter] = useState<'all' | 'low' | 'out' | 'alerts'>('all')
   const [activeTab, setActiveTab] = useState<StockTab>('levels')
   const [thresholdOpen, setThresholdOpen] = useState(false)
   const [selectedStock, setSelectedStock] = useState<BranchStockRow | null>(null)
@@ -462,7 +469,15 @@ export default function StockPageClient({
     }
   }, [deliveryEditPending, deliveryEditState.error, deliveryEditState.success, role, router, toast])
 
-  const filteredRows = selectedBranch ? rows.filter((row) => row.branch_id === selectedBranch) : rows
+  const branchRows = selectedBranch ? rows.filter((row) => row.branch_id === selectedBranch) : rows
+  const filteredRows = branchRows.filter((row) => {
+    const quantity = Number(row.base_quantity_on_hand ?? row.quantity_on_hand)
+    const threshold = getBaseThreshold(row)
+    if (stockQuickFilter === 'low') return quantity > 0 && quantity <= threshold
+    if (stockQuickFilter === 'out') return quantity <= 0
+    if (stockQuickFilter === 'alerts') return quantity <= threshold
+    return true
+  })
   const filteredMovements = selectedBranch ? movements.filter((movement) => movement.branch_id === selectedBranch) : movements
   const filteredDeliveries = selectedBranch ? deliveries.filter((delivery) => delivery.branch_id === selectedBranch) : deliveries
   const activeSuppliers = suppliers.filter((supplier) => supplier.is_active)
@@ -777,12 +792,18 @@ export default function StockPageClient({
       )}
       {toastState && <Toast message={toastState.message} type={toastState.type} onDismiss={dismiss} duration={toastState.duration} />}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <MetricCard label="Total SKUs" value={metrics.totalSkus.toString()} icon={<SkuIcon />} color="var(--color-text-primary)" />
-        <MetricCard label="Low stock items" value={metrics.lowStockCount.toString()} icon={<AlertIcon />} color="var(--color-accent)" />
-        <MetricCard label="Out of stock" value={metrics.outOfStockCount.toString()} icon={<StockIcon />} color="var(--color-danger)" />
-        <MetricCard label="Branches with alerts" value={metrics.branchesWithAlerts.toString()} icon={<AlertIcon />} color="var(--color-accent)" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <MetricCard label="Total SKUs" value={metrics.totalSkus.toString()} icon={<SkuIcon />} color="var(--color-text-primary)" selected={stockQuickFilter === 'all'} onClick={() => setStockQuickFilter('all')} />
+        <MetricCard label="Low stock items" value={metrics.lowStockCount.toString()} icon={<AlertIcon />} color="var(--color-accent)" selected={stockQuickFilter === 'low'} onClick={() => setStockQuickFilter('low')} />
+        <MetricCard label="Out of stock" value={metrics.outOfStockCount.toString()} icon={<StockIcon />} color="var(--color-danger)" selected={stockQuickFilter === 'out'} onClick={() => setStockQuickFilter('out')} />
+        <MetricCard label="Branches with alerts" value={metrics.branchesWithAlerts.toString()} icon={<AlertIcon />} color="var(--color-accent)" selected={stockQuickFilter === 'alerts'} onClick={() => setStockQuickFilter('alerts')} />
       </div>
+      {stockQuickFilter !== 'all' && (
+        <div className="flex items-center gap-2 text-xs text-gray-500" role="status">
+          Showing {stockQuickFilter === 'low' ? 'low stock' : stockQuickFilter === 'out' ? 'out of stock' : 'stock alert'} rows
+          <button type="button" className="underline" onClick={() => setStockQuickFilter('all')}>Clear filter</button>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {([

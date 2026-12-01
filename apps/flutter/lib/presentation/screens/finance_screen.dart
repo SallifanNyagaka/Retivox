@@ -1095,6 +1095,32 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     ),
                 ],
               ),
+              if (result.connectionState == ConnectionState.waiting &&
+                  result.hasData) ...[
+                const SizedBox(height: 10),
+                Semantics(
+                  liveRegion: true,
+                  child: Row(
+                    children: [
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Updating the selected financial summary. Values below are from the previous selection until this finishes.',
+                          style: TextStyle(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               if (result.hasError)
                 Card(

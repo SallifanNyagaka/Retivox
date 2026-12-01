@@ -56,7 +56,7 @@ export function MetricCard({
       : 'var(--color-text-muted)'
 
   return (
-    <Card padding="md">
+    <Card padding="sm">
       {/* Top row — label left, icon right */}
       <div className="flex items-center justify-between gap-2">
         <p

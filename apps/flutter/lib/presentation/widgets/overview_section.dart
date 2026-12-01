@@ -221,6 +221,7 @@ class _OverviewSectionState extends State<OverviewSection> {
     required String emptyText,
     bool showCurrency = false,
     bool emphasize = false,
+    String? destination,
   }) {
     final theme = Theme.of(context);
     final muted = theme.brightness == Brightness.dark
@@ -228,10 +229,21 @@ class _OverviewSectionState extends State<OverviewSection> {
         : RetivoxTheme.textMutedLight;
     return RetivoxCard(
       padding: RetivoxCardPadding.md,
+      onTap: destination == null
+          ? null
+          : () => widget.onNavigate?.call(destination),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          RetivoxCardHeader(title: title),
+          RetivoxCardHeader(
+            title: title,
+            action: destination == null
+                ? null
+                : TextButton(
+                    onPressed: () => widget.onNavigate?.call(destination),
+                    child: const Text('View details'),
+                  ),
+          ),
           if (rows.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -287,7 +299,7 @@ class _OverviewSectionState extends State<OverviewSection> {
           ? 4
           : constraints.maxWidth >= 900
           ? 3
-          : constraints.maxWidth >= 560
+          : constraints.maxWidth >= 340
           ? 2
           : 1;
       final metrics = <Widget>[
@@ -295,33 +307,39 @@ class _OverviewSectionState extends State<OverviewSection> {
           'Sales today',
           '${widget.user.currency} ${_amount(overview.totalSalesToday)}',
           Icons.payments_outlined,
+          destination: 'transactions',
         ),
         _metric(
           'Transactions today',
           '${overview.totalTransactionsToday}',
           Icons.receipt_long_outlined,
+          destination: 'transactions',
         ),
         _metric(
           'M-Pesa',
           '${overview.mpesaTransactions} · ${widget.user.currency} ${_amount(overview.mpesaSalesToday)}',
           Icons.phone_android_outlined,
+          destination: 'transactions',
         ),
         _metric(
           'Cash',
           '${overview.cashTransactions} · ${widget.user.currency} ${_amount(overview.cashSalesToday)}',
           Icons.payments_rounded,
+          destination: 'transactions',
         ),
         _metric(
           'Pending approvals',
           '${overview.pendingApprovals}',
           Icons.pending_actions_outlined,
           warning: overview.pendingApprovals > 0,
+          destination: 'cash_deposits',
         ),
         _metric(
           'Low stock alerts',
           '${overview.stockAlerts.length}',
           Icons.inventory_2_outlined,
           warning: overview.stockAlerts.isNotEmpty,
+          destination: 'stock',
         ),
       ];
       if (widget.user.role == RetivoxRole.owner) {
@@ -330,21 +348,20 @@ class _OverviewSectionState extends State<OverviewSection> {
             'Net profit today',
             '${widget.user.currency} ${_amount(overview.totalProfitToday)}',
             Icons.trending_up_rounded,
+            destination: 'finances',
           ),
-          InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => widget.onNavigate?.call('finances'),
-            child: _metric(
-              'Total lent (outstanding)',
-              '${widget.user.currency} ${_amount(overview.totalLent)}',
-              Icons.account_balance_wallet_outlined,
-            ),
+          _metric(
+            'Total lent (outstanding)',
+            '${widget.user.currency} ${_amount(overview.totalLent)}',
+            Icons.account_balance_wallet_outlined,
+            destination: 'finances',
           ),
           _metric(
             'Losses today',
             '${widget.user.currency} ${_amount(overview.totalLosses)}',
             Icons.warning_amber_rounded,
             warning: overview.totalLosses > 0,
+            destination: 'finances',
           ),
         ]);
         for (final entry in overview.paymentMethodsToday.entries) {
@@ -353,6 +370,7 @@ class _OverviewSectionState extends State<OverviewSection> {
               entry.key.replaceAll('_', ' '),
               '${widget.user.currency} ${_amount(entry.value)}',
               Icons.payments_outlined,
+              destination: 'transactions',
             ),
           );
         }
@@ -362,6 +380,7 @@ class _OverviewSectionState extends State<OverviewSection> {
             'Your sales today',
             '${widget.user.currency} ${_amount(overview.mySalesToday)}',
             Icons.person_outline_rounded,
+            destination: 'transactions',
           ),
         );
         metrics.add(
@@ -369,6 +388,7 @@ class _OverviewSectionState extends State<OverviewSection> {
             'Your transactions',
             '${overview.myTransactionsToday}',
             Icons.receipt_long_outlined,
+            destination: 'transactions',
           ),
         );
       }
@@ -389,6 +409,7 @@ class _OverviewSectionState extends State<OverviewSection> {
     String value,
     IconData icon, {
     bool warning = false,
+    String? destination,
   }) {
     final normalized = label.toLowerCase();
     final accent = warning || normalized.contains('loss')
@@ -400,7 +421,7 @@ class _OverviewSectionState extends State<OverviewSection> {
         : normalized.contains('stock')
         ? const Color(0xFF7C3AED)
         : const Color(0xFF2563EB);
-    return RetivoxMetricCard(
+    final card = RetivoxMetricCard(
       label: label,
       value: value,
       icon: Icon(icon, size: 18),
@@ -409,6 +430,13 @@ class _OverviewSectionState extends State<OverviewSection> {
       delta: warning ? 'Review needed' : null,
       deltaType: warning ? RetivoxDeltaType.down : RetivoxDeltaType.neutral,
     );
+    return destination == null
+        ? card
+        : RetivoxCard(
+            padding: RetivoxCardPadding.none,
+            onTap: () => widget.onNavigate?.call(destination),
+            child: card,
+          );
   }
 
   Widget _alerts(
@@ -443,6 +471,7 @@ class _OverviewSectionState extends State<OverviewSection> {
     final allAlerts = [...creditRows, ...alerts];
     return RetivoxCard(
       padding: RetivoxCardPadding.md,
+      onTap: () => widget.onNavigate?.call('transactions'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -670,12 +699,14 @@ class _OverviewSectionState extends State<OverviewSection> {
                       'Best-selling items today',
                       overview.bestSellingItems,
                       emptyText: 'No item sales recorded today.',
+                      destination: 'products',
                     ),
                     const SizedBox(height: 12),
                     _rankedCard(
                       'Lowest-selling items today',
                       overview.lowSellingItems,
                       emptyText: 'No low-selling items to show.',
+                      destination: 'products',
                     ),
                   ],
                 );
@@ -688,6 +719,7 @@ class _OverviewSectionState extends State<OverviewSection> {
                       'Best-selling items today',
                       overview.bestSellingItems,
                       emptyText: 'No item sales recorded today.',
+                      destination: 'products',
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -696,6 +728,7 @@ class _OverviewSectionState extends State<OverviewSection> {
                       'Lowest-selling items today',
                       overview.lowSellingItems,
                       emptyText: 'No low-selling items to show.',
+                      destination: 'products',
                     ),
                   ),
                 ],
@@ -713,12 +746,14 @@ class _OverviewSectionState extends State<OverviewSection> {
                     emptyText: 'No store performance data today.',
                     showCurrency: true,
                     emphasize: true,
+                    destination: 'branches',
                   ),
                   _rankedCard(
                     'Best-performing employees',
                     overview.bestEmployees,
                     emptyText: 'No employee sales data today.',
                     showCurrency: true,
+                    destination: 'employees',
                   ),
                   if (isOwner)
                     _rankedCard(
@@ -726,6 +761,7 @@ class _OverviewSectionState extends State<OverviewSection> {
                       overview.bestAdmins,
                       emptyText: 'No admin sales data today.',
                       showCurrency: true,
+                      destination: 'admins',
                     ),
                 ];
                 if (constraints.maxWidth < 760) {
@@ -758,6 +794,7 @@ class _OverviewSectionState extends State<OverviewSection> {
             overview.branchOverview,
             emptyText: 'No branch performance data today.',
             showCurrency: true,
+            destination: 'branches',
           ),
           if (overview.stockAlerts.isNotEmpty) ...[
             const SizedBox(height: 16),
@@ -766,6 +803,7 @@ class _OverviewSectionState extends State<OverviewSection> {
               overview.stockAlerts,
               emptyText: 'No stock warnings.',
               emphasize: true,
+              destination: 'stock',
             ),
           ],
         ],

@@ -104,6 +104,7 @@ void main() {
       };
     }
     if (uri.path == '/rest/v1/rpc/desktop_overview_detailed') return {};
+    if (uri.path == '/rest/v1/notifications') return {'rows': <dynamic>[]};
     if (uri.path == '/rest/v1/branches') {
       return {
         'rows': [
@@ -642,6 +643,79 @@ void main() {
     );
     expect(requests.where((uri) => uri.path.startsWith('/rest/v1/')), isEmpty);
   });
+
+  test('marking one notification read dismisses it and removes it from the account cache', () async {
+    const notificationId = '44444444-4444-4444-8444-444444444444';
+    await vault.cacheValue(_owner, 'dashboard:notifications', [
+      {'id': notificationId, 'is_read': false, 'dismissed_at': null},
+      {
+        'id': '55555555-5555-4555-8555-555555555555',
+        'is_read': false,
+        'dismissed_at': null,
+      },
+    ]);
+
+    await repository().markNotificationRead(_owner, notificationId);
+
+    final update = requests.singleWhere(
+      (uri) => uri.path == '/rest/v1/notifications',
+    );
+    expect(update.queryParameters['id'], 'eq.$notificationId');
+    expect(update.queryParameters['recipient_id'], 'eq.${_owner.id}');
+    expect(update.queryParameters['business_id'], 'eq.${_owner.businessId}');
+    expect(requestBodies.single['is_read'], isTrue);
+    expect(
+      DateTime.tryParse(requestBodies.single['dismissed_at'] as String),
+      isNotNull,
+    );
+    final cached = await vault.readCachedValue<List<dynamic>>(
+      _owner,
+      'dashboard:notifications',
+    );
+    expect(cached?.map((row) => (row as Map)['id']), [
+      '55555555-5555-4555-8555-555555555555',
+    ]);
+  });
+
+  test(
+    'clear all dismisses active notifications and clears their cached list',
+    () async {
+      await vault.cacheValue(_owner, 'dashboard:notifications', [
+        {
+          'id': '44444444-4444-4444-8444-444444444444',
+          'is_read': false,
+          'dismissed_at': null,
+        },
+        {
+          'id': '55555555-5555-4555-8555-555555555555',
+          'is_read': true,
+          'dismissed_at': null,
+        },
+      ]);
+
+      await repository().markAllNotificationsRead(_owner);
+
+      final update = requests.singleWhere(
+        (uri) => uri.path == '/rest/v1/notifications',
+      );
+      expect(update.queryParameters['recipient_id'], 'eq.${_owner.id}');
+      expect(update.queryParameters['business_id'], 'eq.${_owner.businessId}');
+      expect(update.queryParameters['dismissed_at'], 'is.null');
+      expect(update.queryParameters.containsKey('is_read'), isFalse);
+      expect(requestBodies.single['is_read'], isTrue);
+      expect(
+        DateTime.tryParse(requestBodies.single['dismissed_at'] as String),
+        isNotNull,
+      );
+      expect(
+        await vault.readCachedValue<List<dynamic>>(
+          _owner,
+          'dashboard:notifications',
+        ),
+        isEmpty,
+      );
+    },
+  );
 
   test(
     'finance read failure falls back to the previous complete snapshot',

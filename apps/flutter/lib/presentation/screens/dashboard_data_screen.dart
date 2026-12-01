@@ -551,6 +551,7 @@ class _DashboardDataScreenState extends State<DashboardDataScreen> {
   String _transactionStatus = 'all';
   String _transactionBranch = 'all';
   String _stockBranch = 'all';
+  String _stockQuickFilter = 'all';
   String _stockTab = 'levels';
   Future<DashboardSnapshot>? _stockWorkflowSnapshot;
   Future<DashboardSnapshot>? _expiryAlertSnapshot;
@@ -1356,11 +1357,15 @@ class _DashboardDataScreenState extends State<DashboardDataScreen> {
           child: ListTile(
             leading: const CircleAvatar(child: Icon(Icons.person_outline)),
             title: Text(row['name']?.toString() ?? 'Customer'),
-            subtitle: Text([
-              if ((row['phone']?.toString() ?? '').isNotEmpty) row['phone'].toString(),
-              if ((row['email']?.toString() ?? '').isNotEmpty) row['email'].toString(),
-              '${row['purchase_count'] ?? 0} purchases · ${NumberFormat.currency(name: widget.user.currency).format(_number(row['purchase_value']))}',
-            ].join(' · ')),
+            subtitle: Text(
+              [
+                if ((row['phone']?.toString() ?? '').isNotEmpty)
+                  row['phone'].toString(),
+                if ((row['email']?.toString() ?? '').isNotEmpty)
+                  row['email'].toString(),
+                '${row['purchase_count'] ?? 0} purchases · ${NumberFormat.currency(name: widget.user.currency).format(_number(row['purchase_value']))}',
+              ].join(' · '),
+            ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _showCustomerPurchases(row),
           ),
@@ -1381,31 +1386,63 @@ class _DashboardDataScreenState extends State<DashboardDataScreen> {
           title: Text(customer['name']?.toString() ?? 'Customer'),
           content: SizedBox(
             width: 520,
-            child: ListView(shrinkWrap: true, children: [
-              Text(customer['phone']?.toString() ?? 'No phone'),
-              if ((customer['email']?.toString() ?? '').isNotEmpty) Text(customer['email'].toString()),
-              const Divider(),
-              if (purchases.isEmpty) const Text('No purchase history is available in this device snapshot.'),
-              for (final purchase in purchases.take(30)) ExpansionTile(
-                title: Text(NumberFormat.currency(name: widget.user.currency).format(_number(purchase['total_amount']))),
-                subtitle: Text('${_dateTime(purchase['recorded_at'])} · ${purchase['status'] ?? 'recorded'}'),
-                children: [
-                  for (final item in (purchase['transaction_items'] as List? ?? const []).whereType<Map>())
-                    ListTile(
-                      dense: true,
-                      title: Text(((item['products'] as Map?)?['name'] ?? 'Product').toString()),
-                      subtitle: Text('${item['quantity_in_uom'] ?? item['quantity']} × ${NumberFormat.currency(name: widget.user.currency).format(_number(item['unit_price_at_sale']))}'),
-                      trailing: Text(NumberFormat.currency(name: widget.user.currency).format(_number(item['line_total']))),
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                Text(customer['phone']?.toString() ?? 'No phone'),
+                if ((customer['email']?.toString() ?? '').isNotEmpty)
+                  Text(customer['email'].toString()),
+                const Divider(),
+                if (purchases.isEmpty)
+                  const Text(
+                    'No purchase history is available in this device snapshot.',
+                  ),
+                for (final purchase in purchases.take(30))
+                  ExpansionTile(
+                    title: Text(
+                      NumberFormat.currency(name: widget.user.currency)
+                          .format(_number(purchase['total_amount'])),
                     ),
-                ],
-              ),
-            ]),
+                    subtitle: Text(
+                      '${_dateTime(purchase['recorded_at'])} · ${purchase['status'] ?? 'recorded'}',
+                    ),
+                    children: [
+                      for (final item
+                          in (purchase['transaction_items'] as List? ??
+                                  const [])
+                              .whereType<Map>())
+                        ListTile(
+                          dense: true,
+                          title: Text(
+                            ((item['products'] as Map?)?['name'] ?? 'Product')
+                                .toString(),
+                          ),
+                          subtitle: Text(
+                            '${item['quantity_in_uom'] ?? item['quantity']} × ${NumberFormat.currency(name: widget.user.currency).format(_number(item['unit_price_at_sale']))}',
+                          ),
+                          trailing: Text(
+                            NumberFormat.currency(name: widget.user.currency)
+                                .format(_number(item['line_total'])),
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
           ),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+          ],
         ),
       );
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not load purchase history: $error')));
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not load purchase history: $error')),
+        );
     }
   }
 
@@ -1849,11 +1886,23 @@ class _DashboardDataScreenState extends State<DashboardDataScreen> {
       );
 
     final metricsRows = rows;
-    final filteredRows = _stockBranch == 'all'
+    final branchRows = _stockBranch == 'all'
         ? rows
         : rows
               .where((row) => row['branch_id']?.toString() == _stockBranch)
               .toList();
+    final filteredRows = branchRows.where((row) {
+      final quantity = _number(
+        row['base_quantity_on_hand'] ?? row['quantity_on_hand'],
+      );
+      final threshold = _stockThresholdBase(row);
+      return switch (_stockQuickFilter) {
+        'low' => quantity > 0 && quantity <= threshold,
+        'out' => quantity <= 0,
+        'alerts' => quantity <= threshold,
+        _ => true,
+      };
+    }).toList();
     final lowStockCount = metricsRows.where((row) {
       final quantity = _number(
         row['base_quantity_on_hand'] ?? row['quantity_on_hand'],
@@ -1884,13 +1933,22 @@ class _DashboardDataScreenState extends State<DashboardDataScreen> {
         ? RetivoxTheme.primaryDarkMode
         : RetivoxTheme.primaryLightMode;
 
-    Widget metric(String label, String value, IconData icon, Color color) =>
-        RetivoxMetricCard(
-          label: label,
-          value: value,
-          icon: Icon(icon, size: 18, color: color),
-          valueColor: color,
-        );
+    Widget metric(
+      String label,
+      String value,
+      IconData icon,
+      Color color,
+      String filter,
+    ) => RetivoxCard(
+      padding: RetivoxCardPadding.none,
+      onTap: () => setState(() => _stockQuickFilter = filter),
+      child: RetivoxMetricCard(
+        label: label,
+        value: value,
+        icon: Icon(icon, size: 18, color: color),
+        valueColor: color,
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1899,45 +1957,75 @@ class _DashboardDataScreenState extends State<DashboardDataScreen> {
           builder: (context, constraints) {
             final columns = constraints.maxWidth >= 1050
                 ? 4
-                : constraints.maxWidth >= 620
+                : constraints.maxWidth >= 340
                 ? 2
                 : 1;
-            return GridView.count(
-              crossAxisCount: columns,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisSpacing: 14,
-              mainAxisSpacing: 14,
-              childAspectRatio: columns == 1 ? 3.1 : 1.8,
+            final cardWidth =
+                (constraints.maxWidth - (columns - 1) * 12) / columns;
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
               children: [
-                metric(
-                  'Total SKUs',
-                  '${metricsRows.length}',
-                  Icons.qr_code_2,
-                  primary,
+                SizedBox(
+                  width: cardWidth,
+                  child: metric(
+                    'Total SKUs',
+                    '${metricsRows.length}',
+                    Icons.qr_code_2,
+                    primary,
+                    'all',
+                  ),
                 ),
-                metric(
-                  'Low stock items',
-                  '$lowStockCount',
-                  Icons.warning_amber_rounded,
-                  RetivoxTheme.accent,
+                SizedBox(
+                  width: cardWidth,
+                  child: metric(
+                    'Low stock items',
+                    '$lowStockCount',
+                    Icons.warning_amber_rounded,
+                    RetivoxTheme.accent,
+                    'low',
+                  ),
                 ),
-                metric(
-                  'Out of stock',
-                  '$outOfStockCount',
-                  Icons.inventory_2_outlined,
-                  RetivoxTheme.danger,
+                SizedBox(
+                  width: cardWidth,
+                  child: metric(
+                    'Out of stock',
+                    '$outOfStockCount',
+                    Icons.inventory_2_outlined,
+                    RetivoxTheme.danger,
+                    'out',
+                  ),
                 ),
-                metric(
-                  'Branches with alerts',
-                  '${branchesWithAlerts.length}',
-                  Icons.store_outlined,
-                  RetivoxTheme.accent,
+                SizedBox(
+                  width: cardWidth,
+                  child: metric(
+                    'Branches with alerts',
+                    '${branchesWithAlerts.length}',
+                    Icons.store_outlined,
+                    RetivoxTheme.accent,
+                    'alerts',
+                  ),
                 ),
               ],
             );
           },
         ),
+        if (_stockQuickFilter != 'all') ...[
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: InputChip(
+              label: Text(switch (_stockQuickFilter) {
+                'low' => 'Low stock',
+                'out' => 'Out of stock',
+                'alerts' => 'Stock alerts',
+                _ => 'All stock',
+              }),
+              onDeleted: () => setState(() => _stockQuickFilter = 'all'),
+              deleteIcon: const Icon(Icons.close, size: 16),
+            ),
+          ),
+        ],
         const SizedBox(height: 18),
         Container(
           decoration: BoxDecoration(

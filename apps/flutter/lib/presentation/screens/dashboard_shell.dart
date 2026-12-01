@@ -51,6 +51,7 @@ class _DashboardShellState extends State<DashboardShell> {
   int _overviewRefreshVersion = 0;
   int _pendingSales = 0;
   bool _isRefreshing = false;
+  int? _unreadNotifications;
 
   List<_NavGroup> get _groups => switch (widget.user.role) {
     RetivoxRole.owner => _ownerGroups,
@@ -72,6 +73,7 @@ class _DashboardShellState extends State<DashboardShell> {
     super.initState();
     unawaited(_restoreLastSection());
     unawaited(_refreshStatus());
+    unawaited(_restoreCachedNotificationBadge());
     _connectionTimer = Timer.periodic(
       const Duration(seconds: 15),
       (_) => unawaited(_refreshStatus()),
@@ -109,6 +111,16 @@ class _DashboardShellState extends State<DashboardShell> {
       }
     } finally {
       if (mounted) setState(() => _isRefreshing = false);
+    }
+  }
+
+  Future<void> _restoreCachedNotificationBadge() async {
+    try {
+      final count = await widget.dashboardRepository
+          .cachedUnreadNotificationCount(widget.user);
+      if (mounted) setState(() => _unreadNotifications = count);
+    } catch (_) {
+      // The badge is supplemental; the notification list remains available.
     }
   }
 
@@ -215,7 +227,9 @@ class _DashboardShellState extends State<DashboardShell> {
   }
 
   void _openNotificationDestination(String section) {
-    final allowed = _groups.expand((group) => group.items).any((item) => item.id == section);
+    final allowed = _groups
+        .expand((group) => group.items)
+        .any((item) => item.id == section);
     _navigateToSection(allowed ? section : 'overview');
   }
 
@@ -437,7 +451,11 @@ class _DashboardShellState extends State<DashboardShell> {
                       onRefresh: _refreshAndSync,
                       onSignOut: widget.onSignOut,
                       onOpenPendingSales: _showPendingSales,
-                      onOpenNotificationDestination: _openNotificationDestination,
+                      onOpenNotificationDestination:
+                          _openNotificationDestination,
+                      unreadNotificationCount: _unreadNotifications ?? 0,
+                      onUnreadNotificationCountChanged: (count) =>
+                          setState(() => _unreadNotifications = count),
                       compact: true,
                     ),
                     Expanded(child: content),
@@ -495,7 +513,11 @@ class _DashboardShellState extends State<DashboardShell> {
                           onRefresh: _refreshAndSync,
                           onSignOut: widget.onSignOut,
                           onOpenPendingSales: _showPendingSales,
-                          onOpenNotificationDestination: _openNotificationDestination,
+                          onOpenNotificationDestination:
+                              _openNotificationDestination,
+                          unreadNotificationCount: _unreadNotifications ?? 0,
+                          onUnreadNotificationCountChanged: (count) =>
+                              setState(() => _unreadNotifications = count),
                         ),
                         Expanded(child: content),
                       ],
@@ -525,6 +547,8 @@ class _TopPanel extends StatelessWidget {
     required this.onSignOut,
     required this.onOpenPendingSales,
     required this.onOpenNotificationDestination,
+    required this.unreadNotificationCount,
+    required this.onUnreadNotificationCountChanged,
     this.compact = false,
   });
 
@@ -539,6 +563,8 @@ class _TopPanel extends StatelessWidget {
   final VoidCallback onSignOut;
   final VoidCallback onOpenPendingSales;
   final ValueChanged<String> onOpenNotificationDestination;
+  final int unreadNotificationCount;
+  final ValueChanged<int> onUnreadNotificationCountChanged;
   final bool compact;
 
   @override
@@ -654,7 +680,7 @@ class _TopPanel extends StatelessWidget {
                 IconButton(
                   tooltip: 'Notifications',
                   onPressed: () => _showNotifications(context),
-                  icon: const Icon(Icons.notifications_outlined),
+                  icon: _notificationBell(),
                 ),
                 PopupMenuButton<String>(
                   tooltip: user.name,
@@ -789,7 +815,7 @@ class _TopPanel extends StatelessWidget {
                   padding: const EdgeInsets.all(6),
                   constraints: const BoxConstraints(),
                   onPressed: () => _showNotifications(context),
-                  icon: Icon(Icons.notifications_outlined, color: textMuted),
+                  icon: _notificationBell(color: textMuted),
                 ),
                 const SizedBox(width: 4),
 
@@ -845,109 +871,301 @@ class _TopPanel extends StatelessWidget {
   }
 
   Future<void> _showNotifications(BuildContext context) async {
+    final loadingDialog = showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const AlertDialog(
+        content: SizedBox(
+          width: 280,
+          child: Row(
+            children: [
+              SizedBox.square(
+                dimension: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              SizedBox(width: 16),
+              Expanded(child: Text('Loading notifications…')),
+            ],
+          ),
+        ),
+      ),
+    );
     try {
       final notices = await repository.loadNotifications(user);
       if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      await loadingDialog;
+      if (!context.mounted) return;
+      onUnreadNotificationCountChanged(
+        notices.where((notice) => notice['is_read'] != true).length,
+      );
       final destination = await showDialog<String>(
         context: context,
-        builder: (dialogContext) => StatefulBuilder(builder: (context, updateDialog) {
-          final unread = notices.where((notice) => notice['is_read'] != true).length;
-          return AlertDialog(
-            title: Row(children: [
-              Expanded(child: Text(unread > 0 ? 'Notifications · $unread unread' : 'Notifications')),
-              TextButton(
-                onPressed: isConnected ? () async {
-                  try {
-                    await repository.markAllNotificationsRead(user);
-                    updateDialog(() { for (final notice in notices) { notice['is_read'] = true; } });
-                  } catch (error) {
-                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not mark notifications read: $error')));
-                  }
-                } : null,
-                child: const Text('Mark all read'),
-              ),
-            ]),
-            content: SizedBox(
-              width: 500,
-              height: 430,
-              child: notices.isEmpty
-                  ? const Center(child: Text('You have no active notifications.'))
-                  : ListView.separated(
-                      itemCount: notices.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (context, index) {
-                        final notice = notices[index];
-                        final type = (notice['type']?.toString() ?? '').toLowerCase();
-                        final target = type.contains('subscription') ? 'settings'
-                            : type.contains('stock') || type.contains('inventory') ? 'stock'
-                            : type.contains('transfer') ? 'transfers'
-                            : type.contains('cash_deposit') ? 'cash_deposits'
-                            : type.contains('payment') || type.contains('transaction') || type.contains('sync') || type.contains('correction') ? 'transactions'
-                            : 'overview';
-                        final date = DateTime.tryParse(notice['created_at']?.toString() ?? '');
-                        return Dismissible(
-                          key: ValueKey(notice['id']?.toString() ?? index),
-                          direction: DismissDirection.endToStart,
-                          confirmDismiss: (_) async {
-                            if (!isConnected) return false;
-                            try {
-                              await repository.dismissNotification(user, notice['id'].toString());
-                              return true;
-                            } catch (error) {
-                              if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not dismiss notification: $error')));
-                              return false;
-                            }
-                          },
-                          onDismissed: (_) => updateDialog(() => notices.removeAt(index)),
-                          background: Container(alignment: Alignment.centerRight, padding: const EdgeInsets.only(right: 18), color: RetivoxTheme.danger, child: const Icon(Icons.delete_outline, color: Colors.white)),
-                          child: ListTile(
-                            dense: true,
-                            leading: Icon(notice['is_read'] == true ? Icons.notifications_none : Icons.notifications_active_outlined),
-                            title: Text(notice['title']?.toString() ?? 'Notification'),
-                            subtitle: Text('${notice['body'] ?? ''}\n${date?.toLocal().toString() ?? ''}'),
-                            onTap: () async {
-                              if (isConnected && notice['is_read'] != true) {
-                                try { await repository.markNotificationRead(user, notice['id'].toString()); } catch (_) {}
-                              }
-                              if (context.mounted) Navigator.pop(dialogContext, target);
-                            },
-                            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                              if (notice['is_read'] != true) IconButton(
-                                tooltip: isConnected ? 'Mark as read' : 'Connect to mark as read',
-                                onPressed: isConnected ? () async {
-                                  try {
-                                    await repository.markNotificationRead(user, notice['id'].toString());
-                                    updateDialog(() => notice['is_read'] = true);
-                                  } catch (error) {
-                                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not update notification: $error')));
-                                  }
-                                } : null,
-                                icon: const Icon(Icons.done),
-                              ),
-                              IconButton(
-                                tooltip: isConnected ? 'Dismiss notification' : 'Connect to dismiss notification',
-                                onPressed: isConnected ? () async {
-                                  try {
-                                    await repository.dismissNotification(user, notice['id'].toString());
-                                    updateDialog(() => notices.removeAt(index));
-                                  } catch (error) {
-                                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not dismiss notification: $error')));
-                                  }
-                                } : null,
-                                icon: const Icon(Icons.close),
-                              ),
-                            ]),
-                          ),
-                        );
-                      },
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, updateDialog) {
+            final unread = notices
+                .where((notice) => notice['is_read'] != true)
+                .length;
+            return AlertDialog(
+              title: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      unread > 0
+                          ? 'Notifications · $unread unread'
+                          : 'Notifications',
                     ),
-            ),
-            actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close'))],
-          );
-        }),
+                  ),
+                  TextButton(
+                    onPressed: isConnected
+                        ? () async {
+                            try {
+                              await repository.markAllNotificationsRead(user);
+                              updateDialog(notices.clear);
+                              onUnreadNotificationCountChanged(0);
+                            } catch (error) {
+                              if (context.mounted)
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Could not mark notifications read: $error',
+                                    ),
+                                  ),
+                                );
+                            }
+                          }
+                        : null,
+                    child: const Text('Clear all'),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: 500,
+                height: 430,
+                child: notices.isEmpty
+                    ? const Center(child: Text('You’re all caught up.'))
+                    : ListView.separated(
+                        itemCount: notices.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final notice = notices[index];
+                          final type = (notice['type']?.toString() ?? '')
+                              .toLowerCase();
+                          final target = type.contains('subscription')
+                              ? 'settings'
+                              : type.contains('stock') ||
+                                    type.contains('inventory')
+                              ? 'stock'
+                              : type.contains('transfer')
+                              ? 'transfers'
+                              : type.contains('cash_deposit')
+                              ? 'cash_deposits'
+                              : type.contains('payment') ||
+                                    type.contains('transaction') ||
+                                    type.contains('sync') ||
+                                    type.contains('correction')
+                              ? 'transactions'
+                              : 'overview';
+                          final date = DateTime.tryParse(
+                            notice['created_at']?.toString() ?? '',
+                          );
+                          return Dismissible(
+                            key: ValueKey(notice['id']?.toString() ?? index),
+                            direction: DismissDirection.endToStart,
+                            confirmDismiss: (_) async {
+                              if (!isConnected) return false;
+                              try {
+                                await repository.dismissNotification(
+                                  user,
+                                  notice['id'].toString(),
+                                );
+                                return true;
+                              } catch (error) {
+                                if (context.mounted)
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Could not dismiss notification: $error',
+                                      ),
+                                    ),
+                                  );
+                                return false;
+                              }
+                            },
+                            onDismissed: (_) {
+                              updateDialog(() => notices.remove(notice));
+                              if (context.mounted)
+                                onUnreadNotificationCountChanged(
+                                  notices
+                                      .where((row) => row['is_read'] != true)
+                                      .length,
+                                );
+                            },
+                            background: Container(
+                              alignment: Alignment.centerRight,
+                              padding: const EdgeInsets.only(right: 18),
+                              color: RetivoxTheme.danger,
+                              child: const Icon(
+                                Icons.delete_outline,
+                                color: Colors.white,
+                              ),
+                            ),
+                            child: ListTile(
+                              dense: true,
+                              leading: Icon(
+                                notice['is_read'] == true
+                                    ? Icons.notifications_none
+                                    : Icons.notifications_active_outlined,
+                              ),
+                              title: Text(
+                                notice['title']?.toString() ?? 'Notification',
+                              ),
+                              subtitle: Text(
+                                '${notice['body'] ?? ''}\n${date?.toLocal().toString() ?? ''}',
+                              ),
+                              onTap: () async {
+                                if (isConnected) {
+                                  try {
+                                    await repository.markNotificationRead(
+                                      user,
+                                      notice['id'].toString(),
+                                    );
+                                  } catch (error) {
+                                    if (context.mounted)
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Could not update notification: $error',
+                                          ),
+                                        ),
+                                      );
+                                    return;
+                                  }
+                                  updateDialog(() => notices.remove(notice));
+                                  if (context.mounted)
+                                    onUnreadNotificationCountChanged(
+                                      notices
+                                          .where(
+                                            (row) => row['is_read'] != true,
+                                          )
+                                          .length,
+                                    );
+                                }
+                                if (context.mounted)
+                                  Navigator.pop(dialogContext, target);
+                              },
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (notice['is_read'] != true)
+                                    IconButton(
+                                      tooltip: isConnected
+                                          ? 'Mark as read'
+                                          : 'Connect to mark as read',
+                                      onPressed: isConnected
+                                          ? () async {
+                                              try {
+                                                await repository
+                                                    .markNotificationRead(
+                                                      user,
+                                                      notice['id'].toString(),
+                                                    );
+                                                updateDialog(
+                                                  () => notices.remove(notice),
+                                                );
+                                                if (context.mounted)
+                                                  onUnreadNotificationCountChanged(
+                                                    notices
+                                                        .where(
+                                                          (row) =>
+                                                              row['is_read'] !=
+                                                              true,
+                                                        )
+                                                        .length,
+                                                  );
+                                              } catch (error) {
+                                                if (context.mounted)
+                                                  ScaffoldMessenger.of(
+                                                    context,
+                                                  ).showSnackBar(
+                                                    SnackBar(
+                                                      content: Text(
+                                                        'Could not update notification: $error',
+                                                      ),
+                                                    ),
+                                                  );
+                                              }
+                                            }
+                                          : null,
+                                      icon: const Icon(Icons.done),
+                                    ),
+                                  IconButton(
+                                    tooltip: isConnected
+                                        ? 'Dismiss notification'
+                                        : 'Connect to dismiss notification',
+                                    onPressed: isConnected
+                                        ? () async {
+                                            try {
+                                              await repository
+                                                  .dismissNotification(
+                                                    user,
+                                                    notice['id'].toString(),
+                                                  );
+                                              updateDialog(
+                                                () => notices.remove(notice),
+                                              );
+                                              if (context.mounted)
+                                                onUnreadNotificationCountChanged(
+                                                  notices
+                                                      .where(
+                                                        (row) =>
+                                                            row['is_read'] !=
+                                                            true,
+                                                      )
+                                                      .length,
+                                                );
+                                            } catch (error) {
+                                              if (context.mounted)
+                                                ScaffoldMessenger.of(
+                                                  context,
+                                                ).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(
+                                                      'Could not dismiss notification: $error',
+                                                    ),
+                                                  ),
+                                                );
+                                            }
+                                          }
+                                        : null,
+                                    icon: const Icon(Icons.close),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Close'),
+                ),
+              ],
+            );
+          },
+        ),
       );
       if (destination != null) onOpenNotificationDestination(destination);
     } catch (error) {
+      if (context.mounted &&
+          Navigator.of(context, rootNavigator: true).canPop()) {
+        Navigator.of(context, rootNavigator: true).pop();
+        await loadingDialog;
+      }
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Could not load notifications: $error')),
@@ -955,6 +1173,14 @@ class _TopPanel extends StatelessWidget {
       }
     }
   }
+
+  Widget _notificationBell({Color? color}) => Badge(
+    isLabelVisible: unreadNotificationCount > 0,
+    label: Text(
+      unreadNotificationCount > 99 ? '99+' : '$unreadNotificationCount',
+    ),
+    child: Icon(Icons.notifications_outlined, color: color),
+  );
 }
 
 /// Sidebar matching apps/web/components/dashboard/Sidebar.tsx (240px width, uppercase section headers, active green pill).
@@ -1503,7 +1729,11 @@ const _ownerGroups = <_NavGroup>[
     _NavItem(id: 'transfers', label: 'Transfers', icon: Icons.swap_horiz),
   ]),
   _NavGroup('People', [
-    _NavItem(id: 'customers', label: 'Customers', icon: Icons.person_search_outlined),
+    _NavItem(
+      id: 'customers',
+      label: 'Customers',
+      icon: Icons.person_search_outlined,
+    ),
     _NavItem(
       id: 'admins',
       label: 'Admins',
@@ -1560,7 +1790,11 @@ const _adminGroups = <_NavGroup>[
     _NavItem(id: 'transfers', label: 'Transfers', icon: Icons.swap_horiz),
   ]),
   _NavGroup('People', [
-    _NavItem(id: 'customers', label: 'Customers', icon: Icons.person_search_outlined),
+    _NavItem(
+      id: 'customers',
+      label: 'Customers',
+      icon: Icons.person_search_outlined,
+    ),
     _NavItem(id: 'employees', label: 'Employees', icon: Icons.people_outline),
     _NavItem(
       id: 'suppliers',
@@ -1594,7 +1828,11 @@ const _adminGroups = <_NavGroup>[
 const _employeeGroups = <_NavGroup>[
   _NavGroup('', [
     _NavItem(id: 'overview', label: 'Overview', icon: Icons.dashboard_outlined),
-    _NavItem(id: 'customers', label: 'Customers', icon: Icons.person_search_outlined),
+    _NavItem(
+      id: 'customers',
+      label: 'Customers',
+      icon: Icons.person_search_outlined,
+    ),
     _NavItem(id: 'sales', label: 'Point of sale', icon: Icons.point_of_sale),
     _NavItem(
       id: 'transactions',

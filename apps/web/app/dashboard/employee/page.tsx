@@ -230,8 +230,8 @@ export default async function EmployeeDashboardPage() {
 
       {/* Own activity metrics only */}
       <div className="grid w-full max-w-xl grid-cols-1 gap-4 sm:grid-cols-2">
-        <MetricCard label="My sales today" value={String(todayTransactions.length)} icon={<SalesIcon />} />
-        <MetricCard label="My processed total" value={formatMoney(todayTotal, currency)} icon={<SalesIcon />} />
+        <Link href="/dashboard/employee/transactions" aria-label="View my sales today" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard label="My sales today" value={String(todayTransactions.length)} icon={<SalesIcon />} /></Link>
+        <Link href="/dashboard/employee/transactions" aria-label="View my processed sales" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard label="My processed total" value={formatMoney(todayTotal, currency)} icon={<SalesIcon />} /></Link>
       </div>
 
       <div className="w-full text-left">

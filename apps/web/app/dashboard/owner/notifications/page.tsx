@@ -3,6 +3,7 @@ import { GlobalRole } from "@smartretail/shared";
 import { requireRole } from "../../../../lib/auth/helpers";
 import { createClient } from "../../../../lib/supabase/server";
 import { Card, CardHeader } from "../../../../components/ui/Card";
+import { NotificationActionButton } from "./NotificationActionButton";
 import {
   dismissNotification,
   markAllNotificationsRead,
@@ -18,7 +19,12 @@ type NotificationRow = {
   created_at: string;
 };
 
-export default async function NotificationsPage() {
+export default async function NotificationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const params = await searchParams;
   const profile = await requireRole([
     GlobalRole.Owner,
     GlobalRole.Admin,
@@ -44,6 +50,17 @@ export default async function NotificationsPage() {
         : "/dashboard/owner";
   return (
     <div className="flex flex-col gap-4">
+      {params.error && (
+        <Card padding="md">
+          <p role="alert" className="m-0 text-sm text-red-700">
+            {params.error === "save"
+              ? "The notification could not be updated. Please try again."
+              : params.error === "unavailable"
+                ? "This notification is no longer available for your account. Refresh the list and try again."
+                : "That notification action could not be completed."}
+          </p>
+        </Card>
+      )}
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Notifications</h1>
@@ -54,9 +71,9 @@ export default async function NotificationsPage() {
         </div>
         <div className="flex gap-2">
           <form action={markAllNotificationsRead}>
-            <button type="submit" className="btn-outline rounded-lg px-3 py-2">
-              Mark all read
-            </button>
+            <NotificationActionButton className="btn-outline rounded-lg px-3 py-2" pendingLabel="Clearing alerts…">
+              Clear all
+            </NotificationActionButton>
           </form>
           <Link href={prefix} className="btn-outline rounded-lg px-3 py-2">
             Dashboard
@@ -65,7 +82,7 @@ export default async function NotificationsPage() {
       </header>
       {notifications.length === 0 ? (
         <Card padding="md">
-          <p className="m-0 text-sm text-gray-500">No active notifications.</p>
+          <p className="m-0 text-sm text-gray-500">You’re all caught up.</p>
         </Card>
       ) : (
         notifications.map((notice) => (
@@ -97,12 +114,9 @@ export default async function NotificationsPage() {
                     name="notificationId"
                     value={notice.id}
                   />
-                  <button
-                    className="btn-primary rounded-lg px-3 py-2"
-                    type="submit"
-                  >
+                  <NotificationActionButton className="btn-primary rounded-lg px-3 py-2" pendingLabel="Opening…">
                     {notice.is_read ? "View" : "Review"}
-                  </button>
+                  </NotificationActionButton>
                 </form>
                 <form action={dismissNotification}>
                   <input
@@ -110,13 +124,9 @@ export default async function NotificationsPage() {
                     name="notificationId"
                     value={notice.id}
                   />
-                  <button
-                    className="btn-outline rounded-lg px-3 py-2"
-                    type="submit"
-                    aria-label={`Dismiss ${notice.title}`}
-                  >
+                  <NotificationActionButton className="btn-outline rounded-lg px-3 py-2" pendingLabel="Dismissing…" ariaLabel={`Dismiss ${notice.title}`}>
                     Dismiss
-                  </button>
+                  </NotificationActionButton>
                 </form>
               </div>
             </div>
