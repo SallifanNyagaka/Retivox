@@ -36,6 +36,7 @@ export default function DangerDeleteButton({ entityLabel, entityName, idField, i
   const previousPending = useRef(false)
   const [open, setOpen] = useState(false)
   const [confirmationName, setConfirmationName] = useState('')
+  const [requestId, setRequestId] = useState('')
   const [state, formAction, isPending] = useActionState<FormState, FormData>(action, {
     error: null,
     success: false,
@@ -82,6 +83,14 @@ export default function DangerDeleteButton({ entityLabel, entityName, idField, i
       toast.error(`Type ${entityName} to confirm this delete.`)
       return
     }
+    if (isAccountClose && confirmationName !== entityName) return
+    if (isAccountClose) {
+      const confirmation = new FormData(event.currentTarget).get('confirmation')
+      if (confirmation !== 'DELETE') {
+        toast.error('Type DELETE to confirm this access removal.')
+        return
+      }
+    }
 
     const formData = new FormData(event.currentTarget)
 
@@ -114,6 +123,7 @@ export default function DangerDeleteButton({ entityLabel, entityName, idField, i
         style={{ padding: '5px 14px', borderRadius: 8, fontSize: 12 }}
         onClick={() => {
           setConfirmationName('')
+          setRequestId(isAccountClose ? crypto.randomUUID() : '')
           setOpen(true)
         }}
       >
@@ -123,6 +133,7 @@ export default function DangerDeleteButton({ entityLabel, entityName, idField, i
       <Modal isOpen={open} title={`${isAccountClose ? 'Close' : 'Delete'} ${lowerEntityLabel}`} onClose={closeModal}>
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
           <input type="hidden" name={idField} value={idValue} />
+          {isAccountClose ? <input type="hidden" name="requestId" value={requestId} /> : null}
 
           <div
             className="rounded-xl border"
@@ -134,12 +145,12 @@ export default function DangerDeleteButton({ entityLabel, entityName, idField, i
           >
             <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--color-danger)' }}>
               {isAccountClose
-                ? `This closes ${entityName}'s Retivox account and revokes sign-in access.`
+                ? `This removes ${entityName} from this business and revokes its branch access.`
                 : `This removes ${entityName} from active operations.`}
             </p>
             <p style={{ marginTop: 6, marginBottom: 0, fontSize: 13, color: 'var(--color-danger)' }}>
               {isAccountClose
-                ? 'The account email becomes available for registration only after closure finishes successfully.'
+                ? 'Other legitimate business associations are preserved. Authentication is retired only when no other active association exists.'
                 : isBranchDelete
                 ? 'All active stock, employees, admins, damaged stock, and pending branch records will disappear with this branch.'
                 : `All active information added under this ${lowerEntityLabel} will be removed where it is safe to do so.`}
@@ -168,22 +179,31 @@ export default function DangerDeleteButton({ entityLabel, entityName, idField, i
             />
           </label>
 
-          <label className="flex flex-col gap-2" style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
-            Reason optional
-            <textarea
-              name="reason"
-              rows={3}
-              placeholder={`Why are you deleting this ${lowerEntityLabel}?`}
-              style={{
-                border: '1px solid var(--color-border)',
-                borderRadius: 8,
-                padding: '10px 12px',
-                backgroundColor: 'var(--color-background)',
-                color: 'var(--color-text-primary)',
-                resize: 'vertical',
-              }}
-            />
-          </label>
+          {isAccountClose ? (
+            <>
+              <label className="flex flex-col gap-2" style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
+                Reason
+                <select name="reason" required defaultValue="left_business" className="rounded-lg border bg-transparent px-3 py-2">
+                  <option value="left_business">Left the business</option><option value="role_change">Role changed</option>
+                  <option value="performance">Performance concern</option><option value="security">Security concern</option>
+                  <option value="other">Other</option><option value="prefer_not_to_say">Prefer not to say</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-2" style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
+                Current account password
+                <input name="password" type="password" autoComplete="current-password" required maxLength={256} style={{ border: '1px solid var(--color-border)', borderRadius: 8, padding: '10px 12px', backgroundColor: 'var(--color-background)', color: 'var(--color-text-primary)' }} />
+              </label>
+              <label className="flex flex-col gap-2" style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
+                Type DELETE to confirm
+                <input name="confirmation" autoComplete="off" required style={{ border: '1px solid var(--color-border)', borderRadius: 8, padding: '10px 12px', backgroundColor: 'var(--color-background)', color: 'var(--color-text-primary)' }} />
+              </label>
+            </>
+          ) : (
+            <label className="flex flex-col gap-2" style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
+              Reason optional
+              <textarea name="reason" rows={3} placeholder={`Why are you deleting this ${lowerEntityLabel}?`} style={{ border: '1px solid var(--color-border)', borderRadius: 8, padding: '10px 12px', backgroundColor: 'var(--color-background)', color: 'var(--color-text-primary)', resize: 'vertical' }} />
+            </label>
+          )}
 
           {state.error && (
             <p style={{ margin: 0, fontSize: 13, color: 'var(--color-danger)' }}>

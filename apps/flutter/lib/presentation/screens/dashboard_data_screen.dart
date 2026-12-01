@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/auth/retivox_user.dart';
 import '../../features/dashboard/dashboard_repository.dart';
@@ -1341,7 +1342,7 @@ class _DashboardDataScreenState extends State<DashboardDataScreen> {
       'products' => _productsTable(_filter(rows), allProducts: rows),
       'transactions' => _transactionsTable(rows),
       'cash_deposits' => _cashDepositsList(rows),
-      'employees' => _employeesTable(rows),
+      'employees' => _employeesCards(rows),
       'suppliers' => _suppliersTable(rows),
       'deliveries' => _deliveriesList(rows),
       'damages' => _damagesTable(rows),
@@ -3048,6 +3049,213 @@ class _DashboardDataScreenState extends State<DashboardDataScreen> {
     null => 'No payment',
     _ => value,
   };
+
+  Widget _employeesCards(List<Map<String, dynamic>> rows) {
+    final grouped = <String, Map<String, dynamic>>{};
+    for (final row in rows) {
+      final person = _nested(row['users']) ?? row;
+      final id = person['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      final branch = _nested(row['branches']);
+      final card = grouped.putIfAbsent(
+        id,
+        () => {
+          ...person,
+          'role': person['global_role'] ?? row['role'],
+          'branchNames': <String>{},
+        },
+      );
+      final branchName = branch?['name']?.toString();
+      if (branchName != null)
+        (card['branchNames'] as Set<String>).add(branchName);
+    }
+    if (grouped.isEmpty) {
+      return const Card(
+        child: ListTile(
+          leading: Icon(Icons.people_outline),
+          title: Text('No team members found'),
+        ),
+      );
+    }
+    return Column(
+      children: [
+        for (final entry in grouped.entries)
+          Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            child: ListTile(
+              leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+              title: Text(entry.value['name']?.toString() ?? 'Team member'),
+              subtitle: Text(
+                [
+                  entry.value['email']?.toString() ?? 'No email',
+                  (entry.value['role']?.toString() ?? 'employee').replaceAll(
+                    '_',
+                    ' ',
+                  ),
+                  (entry.value['branchNames'] as Set<String>).isEmpty
+                      ? 'Business access'
+                      : (entry.value['branchNames'] as Set<String>).join(', '),
+                ].join(' · '),
+              ),
+              isThreeLine: true,
+              trailing:
+                  widget.user.role == RetivoxRole.owner ||
+                      widget.user.role == RetivoxRole.admin
+                  ? IconButton(
+                      tooltip: 'Remove business access',
+                      icon: Icon(
+                        Icons.person_remove_outlined,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                      onPressed: entry.value['is_active'] == true
+                          ? () => _removeStaff(
+                              id: entry.key,
+                              name:
+                                  entry.value['name']?.toString() ??
+                                  'Team member',
+                              role:
+                                  entry.value['role']?.toString() ?? 'employee',
+                            )
+                          : null,
+                    )
+                  : null,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _removeStaff({
+    required String id,
+    required String name,
+    required String role,
+  }) async {
+    final password = TextEditingController();
+    final confirmation = TextEditingController();
+    var reasonCode = 'left_business';
+    var submitting = false;
+    final accepted = await showDialog<Map<String, dynamic>>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text('Remove $role access?'),
+          content: SizedBox(
+            width: 460,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '$name will lose access to this business and the listed branches. Sales, payments, stock history and audit records remain. Other active business associations are preserved.',
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: reasonCode,
+                    decoration: const InputDecoration(labelText: 'Reason'),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'left_business',
+                        child: Text('Left the business'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'role_change',
+                        child: Text('Role changed'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'performance',
+                        child: Text('Performance concern'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'security',
+                        child: Text('Security concern'),
+                      ),
+                      DropdownMenuItem(value: 'other', child: Text('Other')),
+                      DropdownMenuItem(
+                        value: 'prefer_not_to_say',
+                        child: Text('Prefer not to say'),
+                      ),
+                    ],
+                    onChanged: (value) =>
+                        setDialogState(() => reasonCode = value ?? reasonCode),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: password,
+                    obscureText: true,
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Your current password',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: confirmation,
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Type DELETE to confirm',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed:
+                  submitting ||
+                      password.text.isEmpty ||
+                      confirmation.text != 'DELETE'
+                  ? null
+                  : () async {
+                      setDialogState(() => submitting = true);
+                      try {
+                        final result = await widget.repository
+                            .removeBusinessStaff(
+                              user: widget.user,
+                              targetUserId: id,
+                              password: password.text,
+                              requestId: const Uuid().v4(),
+                              reasonCode: reasonCode,
+                            );
+                        if (dialogContext.mounted)
+                          Navigator.pop(dialogContext, result);
+                      } catch (error) {
+                        if (dialogContext.mounted) {
+                          setDialogState(() => submitting = false);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(error.toString())),
+                          );
+                        }
+                      }
+                    },
+              child: submitting
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Remove access'),
+            ),
+          ],
+        ),
+      ),
+    );
+    password.dispose();
+    confirmation.dispose();
+    if (accepted != null && mounted) {
+      _refresh();
+      final message = accepted['status'] == 'completed'
+          ? 'Access removed; historical activity remains.'
+          : 'Access removed; authentication cleanup is pending.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
 
   Widget _employeesTable(List<Map<String, dynamic>> rows) {
     final normalized = rows.map((row) {

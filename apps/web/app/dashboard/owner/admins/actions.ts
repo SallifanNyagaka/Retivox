@@ -17,6 +17,7 @@ import { requireRole } from '../../../../lib/auth/helpers'
 import { findRetivoxEmailsInUse, isRetivoxEmailInUse, RETIVOX_EMAIL_IN_USE_MESSAGE } from '../../../../lib/auth/accountEmail'
 import logger from '../../../../lib/logger'
 import { getSpreadsheetValue, parseSpreadsheetFile } from '../../../../lib/spreadsheets/workbooks'
+import { removeBusinessStaff } from '../../../../lib/accountLifecycle'
 import type { AdminUserRow, BranchRow } from './types'
 
 /**
@@ -68,7 +69,10 @@ const inviteAdminSchema = z.object({
 
 const deleteAdminSchema = z.object({
   userId: z.string().uuid(),
-  reason: z.string().trim().max(240).optional(),
+  requestId: z.string().uuid(),
+  password: z.string().min(1).max(256),
+  confirmation: z.literal('DELETE'),
+  reason: z.enum(['left_business', 'role_change', 'performance', 'security', 'other', 'prefer_not_to_say']),
 })
 
 /**
@@ -1082,7 +1086,10 @@ export async function importAdmins(_prevState: FormState, formData: FormData): P
 export async function deleteAdmin(_prevState: FormState, formData: FormData): Promise<FormState> {
   const validation = deleteAdminSchema.safeParse({
     userId: getString(formData, 'userId'),
-    reason: getString(formData, 'reason') || undefined,
+    requestId: getString(formData, 'requestId'),
+    password: formData.get('password'),
+    confirmation: getString(formData, 'confirmation'),
+    reason: getString(formData, 'reason'),
   })
 
   if (!validation.success) {
@@ -1096,6 +1103,7 @@ export async function deleteAdmin(_prevState: FormState, formData: FormData): Pr
     logger.error('deleteAdmin: missing business id', { userId: profile.id })
     return { error: 'Business context missing', success: false }
   }
+  if (!profile.email) return { error: 'The signed-in account email is unavailable for fresh verification.', success: false }
 
   try {
     const supabase = await createClient()
@@ -1122,28 +1130,21 @@ export async function deleteAdmin(_prevState: FormState, formData: FormData): Pr
       return { error: `${admin.name} is already deleted`, success: false }
     }
 
-    const serviceClient = getServiceClient()
-    const { error: authDeleteError } = await serviceClient.auth.admin.deleteUser(admin.id)
-
-    if (authDeleteError && !authDeleteError.message.toLowerCase().includes('not found')) {
-      logger.error('deleteAdmin: auth user cleanup failed', { businessId, userId: admin.id, error: authDeleteError })
-      return { error: authDeleteError.message ?? 'Admin deleted from app data, but auth cleanup failed', success: false }
-    }
-
-    const { error: deleteError } = await supabase.rpc('manager_close_staff_account', {
-      p_user_id: admin.id,
-      p_reason: validation.data.reason ?? null,
+    const result = await removeBusinessStaff({
+      actorId: profile.id, actorEmail: profile.email, password: validation.data.password,
+      businessId, targetUserId: admin.id, requestId: validation.data.requestId,
+      reasonCode: validation.data.reason,
     })
-
-    if (deleteError) {
-      logger.error('deleteAdmin: close account RPC failed', { businessId, userId: admin.id, error: deleteError })
-      return { error: deleteError.message ?? 'Auth access was closed, but the admin profile could not be removed. Retry the close action.', success: false }
-    }
 
     revalidatePath('/dashboard/owner/admins')
     revalidatePath('/dashboard/owner/branches')
-    logger.info('Admin hard-deleted', { businessId, userId: admin.id, actor: profile.id })
-    return { error: null, success: true, message: 'Admin account closed. Its email is now available for registration.' }
+    logger.info('Admin access removed', { businessId, userId: admin.id, actor: profile.id })
+    return {
+      error: null, success: true,
+      message: result.status === 'completed'
+        ? 'Administrator access was removed. Historical activity remains available.'
+        : 'Administrator access was removed. Authentication account retirement is queued for retry.',
+    }
   } catch (error: unknown) {
     logger.error('deleteAdmin: unexpected error', { businessId, error })
     return { error: error instanceof Error ? error.message : 'Server error', success: false }

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { Building2, CreditCard, Moon, ShieldAlert, Tags } from 'lucide-react'
+import { Archive, Building2, CreditCard, Moon, ShieldAlert, Tags } from 'lucide-react'
 import { Badge } from '../../../components/ui/Badge'
 import { Card, CardHeader } from '../../../components/ui/Card'
 import { createServiceRoleClient } from '../../../lib/supabase/admin'
@@ -109,12 +109,13 @@ export default async function PlatformOverviewPage() {
         <MetricCard label="Failed logins" value={attemptsResponse.count ?? 0} />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-6">
         <QuickAction href="/platform/businesses" label="Businesses" icon={<Building2 size={18} />} />
         <QuickAction href="/platform/pricing" label="Pricing" icon={<Tags size={18} />} />
         <QuickAction href="/platform/payments" label="Payments & billing" icon={<CreditCard size={18} />} />
         <QuickAction href="/platform/dormant" label="Dormancy" icon={<Moon size={18} />} />
         <QuickAction href="/platform/login-attempts" label="Security" icon={<ShieldAlert size={18} />} />
+        <QuickAction href="/platform/account-history" label="Account history" icon={<Archive size={18} />} />
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">

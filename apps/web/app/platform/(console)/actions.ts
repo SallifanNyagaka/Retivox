@@ -1053,3 +1053,51 @@ export async function deleteDormantBusiness(formData: FormData): Promise<void> {
   revalidatePath('/platform/businesses')
   revalidatePath('/platform')
 }
+
+export type LifecycleCleanupState = { error: string | null; success: boolean; message?: string }
+
+export async function retryAccountLifecycleCleanup(
+  _previous: LifecycleCleanupState,
+  formData: FormData,
+): Promise<LifecycleCleanupState> {
+  const user = await requireDeveloper()
+  const operationId = getString(formData, 'operationId')
+  if (!z.string().uuid().safeParse(operationId).success) {
+    return { success: false, error: 'Select a valid account lifecycle operation.' }
+  }
+
+  const serviceClient = createServiceRoleClient()
+  const { data: operation, error: lookupError } = await serviceClient
+    .from('account_lifecycle_operations')
+    .select('id, auth_user_ids, status')
+    .eq('id', operationId)
+    .in('status', ['pending_auth_cleanup', 'cleanup_failed'])
+    .maybeSingle()
+  if (lookupError || !operation) {
+    return { success: false, error: 'The cleanup operation is unavailable or already complete.' }
+  }
+
+  const deleted: string[] = []
+  let failed = false
+  for (const userId of operation.auth_user_ids as string[]) {
+    const { error } = await serviceClient.auth.admin.deleteUser(userId)
+    if (!error || error.status === 404 || error.code === 'user_not_found') deleted.push(userId)
+    else failed = true
+  }
+  const { data: status, error: recordError } = await serviceClient.rpc(
+    'retivox_account_lifecycle_record_auth_cleanup',
+    {
+      p_operation_id: operationId,
+      p_deleted_user_ids: deleted,
+      p_error: failed ? 'Authentication account retirement is queued for retry' : null,
+    },
+  )
+  if (recordError) return { success: false, error: 'Cleanup status could not be saved. Retry safely.' }
+
+  revalidatePath('/platform/account-history')
+  revalidatePath('/platform')
+  logger.info('Account lifecycle Auth cleanup retried', { operationId, platformUserId: user.id })
+  return status === 'completed'
+    ? { success: true, error: null, message: 'Authentication cleanup completed.' }
+    : { success: false, error: 'Business access remains revoked; Auth cleanup is still pending.' }
+}

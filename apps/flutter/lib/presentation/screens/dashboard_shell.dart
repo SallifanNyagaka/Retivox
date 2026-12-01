@@ -417,6 +417,8 @@ class _DashboardShellState extends State<DashboardShell> {
                     darkMode: widget.darkMode,
                     onDarkModeChanged: widget.onDarkModeChanged,
                     onSignOut: widget.onSignOut,
+                    pendingSales: _pendingSales,
+                    onSyncPendingSales: _refreshAndSync,
                   )
                 : DashboardDataScreen(
                     user: widget.user,

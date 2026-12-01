@@ -21,6 +21,7 @@ import { startPlatformSubscriptionPesapalCheckout } from '../../../../lib/paymen
 import { requestOrigin } from '../../../../lib/requestOrigin'
 import type { BusinessSettingsRow, FormState, UserProfileRow } from './types'
 import { parsePlatformManualPaymentOptions } from '../../../../lib/subscriptions/platformPaymentConfig'
+import { deleteOwnerAccount } from '../../../../lib/accountLifecycle'
 
 /**
  * Validates password change fields with strength and match checks.
@@ -593,4 +594,61 @@ export async function logoutFromSettings(): Promise<void> {
   }
 
   redirect('/login')
+}
+
+const deleteOwnerAccountSchema = z.object({
+  requestId: z.string().uuid(),
+  password: z.string().min(1).max(256),
+  confirmation: z.literal('DELETE'),
+  acknowledged: z.literal('on'),
+  reasonCode: z.enum([
+    'business_closed', 'subscription_cost', 'missing_functionality', 'performance',
+    'difficult_to_use', 'switching_system', 'no_longer_needed', 'other', 'prefer_not_to_say',
+  ]),
+  feedback: z.string().max(1000).optional(),
+})
+
+export async function deleteOwnerAccountAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const validation = deleteOwnerAccountSchema.safeParse({
+    requestId: getString(formData, 'requestId'),
+    password: formData.get('password'),
+    confirmation: getString(formData, 'confirmation'),
+    acknowledged: formData.get('acknowledged'),
+    reasonCode: getString(formData, 'reasonCode'),
+    feedback: getString(formData, 'feedback') || undefined,
+  })
+  if (!validation.success) {
+    return { success: false, error: validation.error.errors[0]?.message ?? 'Complete the account deletion confirmation.' }
+  }
+
+  const profile = await requireRole([GlobalRole.Owner])
+  if (!profile.email) return { success: false, error: 'The signed-in account email is unavailable for fresh verification.' }
+  try {
+    const result = await deleteOwnerAccount({
+      actorId: profile.id,
+      actorEmail: profile.email,
+      password: validation.data.password,
+      requestId: validation.data.requestId,
+      reasonCode: validation.data.reasonCode,
+      feedback: validation.data.feedback?.trim() || null,
+    })
+    const supabase = await createClient()
+    await supabase.auth.signOut({ scope: 'local' })
+    revalidatePath('/')
+    return {
+      success: true,
+      error: null,
+      message: result.status === 'completed'
+        ? (result.businessClosed
+            ? 'Your account is deleted and the business is archived. Historical business records remain protected under the configured retention settings.'
+            : 'Your account is deleted. The business remains active for its other owner, and historical records remain protected.')
+        : 'Business access is revoked. Authentication cleanup is pending and will be retried by platform support.',
+    }
+  } catch (error) {
+    logger.error('deleteOwnerAccountAction failed', { actorId: profile.id, businessId: profile.business_id })
+    return { success: false, error: error instanceof Error ? error.message : 'Account deletion could not be completed.' }
+  }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import '../../presentation/models/overview_snapshot.dart';
 
@@ -134,6 +135,11 @@ class DamageReportOptionsSnapshot {
 }
 
 class DashboardRepository {
+  static const accountLifecycleEnabled = bool.fromEnvironment(
+    'RETIVOX_ACCOUNT_LIFECYCLE_ENABLED',
+    defaultValue: false,
+  );
+
   DashboardRepository({
     required this.vault,
     required this.client,
@@ -155,6 +161,29 @@ class DashboardRepository {
     return client != null && backendHealthCheck.isConfigured
         ? backendHealthCheck.isReachable()
         : false;
+  }
+
+  /// This local claim check controls visibility only. Destructive operations
+  /// are still reauthenticated and authorized by the server.
+  bool isPasswordAuthenticatedSession(String userId) {
+    if (!accountLifecycleEnabled) return false;
+    final token = client?.auth.currentSession?.accessToken;
+    if (token == null || token.isEmpty) return false;
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return false;
+      final claims = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+      );
+      if (claims is! Map<String, dynamic> || claims['sub'] != userId) {
+        return false;
+      }
+      final methods = claims['amr'];
+      return methods is List &&
+          methods.any((entry) => entry is Map && entry['method'] == 'password');
+    } catch (_) {
+      return false;
+    }
   }
 
   static const _businessPaymentSettingsCacheKey =
@@ -580,6 +609,96 @@ class DashboardRepository {
         );
       }
       return data;
+    } on WebApiException catch (error) {
+      throw DashboardRepositoryException(error.message);
+    }
+  }
+
+  /// Deletes an owner account through the trusted online lifecycle endpoint.
+  /// The server reauthenticates the password and revokes business access
+  /// before retiring the Auth identity. This operation is never queued offline.
+  Future<Map<String, dynamic>> deleteOwnerAccount({
+    required RetivoxUser user,
+    required String password,
+    required String requestId,
+    required String reasonCode,
+    String? feedback,
+  }) async {
+    if (!accountLifecycleEnabled) {
+      throw const DashboardRepositoryException(
+        'Self-service account changes are temporarily unavailable. Contact Retivox support for assistance.',
+      );
+    }
+    await _requireOnlineRole(user, [RetivoxRole.owner]);
+    final api = webApiClient;
+    if (api == null) {
+      throw const DashboardRepositoryException(
+        'The secure Retivox web API is not configured for this installation.',
+      );
+    }
+    try {
+      final response = await api.post('/api/account-lifecycle', {
+        'action': 'delete_owner',
+        'requestId': requestId,
+        'password': password,
+        'confirmation': 'DELETE',
+        'acknowledged': true,
+        'reasonCode': reasonCode,
+        'feedback': feedback?.trim().isEmpty == true ? null : feedback?.trim(),
+      });
+      final operationId = response['operationId']?.toString();
+      final status = response['status']?.toString();
+      if (operationId == null ||
+          ![
+            'completed',
+            'cleanup_failed',
+            'pending_auth_cleanup',
+          ].contains(status)) {
+        throw const DashboardRepositoryException(
+          'The account service returned an incomplete result.',
+        );
+      }
+      return response;
+    } on WebApiException catch (error) {
+      throw DashboardRepositoryException(error.message);
+    }
+  }
+
+  Future<Map<String, dynamic>> removeBusinessStaff({
+    required RetivoxUser user,
+    required String targetUserId,
+    required String password,
+    required String requestId,
+    required String reasonCode,
+  }) async {
+    if (!accountLifecycleEnabled) {
+      throw const DashboardRepositoryException(
+        'Self-service account changes are temporarily unavailable. Contact Retivox support for assistance.',
+      );
+    }
+    await _requireOnlineRole(user, [RetivoxRole.owner, RetivoxRole.admin]);
+    final api = webApiClient;
+    if (api == null) {
+      throw const DashboardRepositoryException(
+        'The secure Retivox web API is not configured for this installation.',
+      );
+    }
+    try {
+      final response = await api.post('/api/account-lifecycle', {
+        'action': 'remove_staff',
+        'requestId': requestId,
+        'targetUserId': targetUserId,
+        'businessId': user.businessId,
+        'password': password,
+        'confirmation': 'DELETE',
+        'reasonCode': reasonCode,
+      });
+      if (response['operationId'] == null || response['status'] == null) {
+        throw const DashboardRepositoryException(
+          'The account service returned an incomplete result.',
+        );
+      }
+      return response;
     } on WebApiException catch (error) {
       throw DashboardRepositoryException(error.message);
     }

@@ -20,6 +20,7 @@ import { useToast } from '../../../../lib/hooks/useToast'
 import { changePassword, initiateSubscriptionStkPush, initiateSubscriptionPesapalCheckout, logoutFromSettings, requestPesapalAutoRenewCancellation, confirmPesapalAutoRenewCancellation, submitOwnerLoginReview, submitSubscriptionPayment, updateBusinessProfile } from './actions'
 import type { BusinessSettingsRow, FormState, LoginReviewRow, SubscriptionPaymentRequestRow, SubscriptionPlanOption, SubscriptionRow, UserProfileRow } from './types'
 import type { PlatformSubscriptionPaymentConfig } from '../../../../lib/subscriptions/platformPaymentConfig'
+import OwnerAccountDeletion from './OwnerAccountDeletion'
 
 /**
  * Props for the settings page client.
@@ -28,6 +29,7 @@ type Props = {
   billingAsOf: string
   business: BusinessSettingsRow
   ownerProfile: UserProfileRow
+  passwordAuthenticatedSession: boolean
   subscription: SubscriptionRow | null
   subscriptionPlans: SubscriptionPlanOption[]
   subscriptionPaymentRequests: SubscriptionPaymentRequestRow[]
@@ -1280,68 +1282,30 @@ function AppearanceSection({ userId }: { userId: string }) {
   )
 }
 
-/**
- * Danger zone with logout and account deactivation placeholder.
- */
-function DangerZoneSection() {
-  const [deactivateOpen, setDeactivateOpen] = useState(false)
-
+function DangerZoneSection({ ownerProfile, business, passwordAuthenticatedSession, subscriptionPaymentConfig }: {
+  ownerProfile: UserProfileRow
+  business: BusinessSettingsRow
+  passwordAuthenticatedSession: boolean
+  subscriptionPaymentConfig: PlatformSubscriptionPaymentConfig
+}) {
   return (
     <Card padding="md">
-      <CardHeader title="Danger zone" />
-      <div
-        className="rounded-xl"
-        style={{
-          border: '1px solid var(--color-danger)',
-          backgroundColor: 'var(--color-danger-light)',
-          padding: 16,
-        }}
-      >
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          {/* Danger zone explanation */}
-          <div>
-            <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-danger)', margin: 0 }}>
-              Account access
-            </p>
-            <p style={{ fontSize: 13, color: 'var(--color-danger)', marginTop: 6 }}>
-              Log out immediately or preview the future account deactivation flow.
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <form action={logoutFromSettings}>
-              <button type="submit" className="btn-outline" style={{ padding: '10px 20px', borderRadius: 8 }}>
-                Log out
-              </button>
-            </form>
-            <button
-              type="button"
-              className="btn-danger"
-              style={{ padding: '10px 20px', borderRadius: 8 }}
-              onClick={() => setDeactivateOpen(true)}
-            >
-              Deactivate account
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <Modal isOpen={deactivateOpen} title="Deactivate account" onClose={() => setDeactivateOpen(false)}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <Badge variant="warning">Coming soon</Badge>
-          <p style={{ fontSize: 13, color: 'var(--color-text-muted)', margin: 0 }}>
-            Account deactivation will require additional verification and recovery safeguards before it is enabled.
-          </p>
-          <button
-            type="button"
-            className="btn-outline"
-            style={{ padding: '10px 20px', borderRadius: 8 }}
-            onClick={() => setDeactivateOpen(false)}
-          >
-            Close
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <CardHeader title="Account access" />
+        <form action={logoutFromSettings}>
+          <button type="submit" className="btn-outline" style={{ padding: '9px 16px', borderRadius: 8 }}>
+            Log out
           </button>
-        </div>
-      </Modal>
+        </form>
+      </div>
+      <OwnerAccountDeletion
+        owner={ownerProfile}
+        businessName={business.name}
+        selfServiceEnabled={passwordAuthenticatedSession}
+        supportEmail={subscriptionPaymentConfig.support_email}
+        supportPhone={subscriptionPaymentConfig.support_phone}
+        supportWebsite={subscriptionPaymentConfig.support_website}
+      />
     </Card>
   )
 }
@@ -1349,7 +1313,7 @@ function DangerZoneSection() {
 /**
  * Owner settings dashboard client component.
  */
-export default function SettingsPageClient({ billingAsOf, business, ownerProfile, subscription, subscriptionPlans, subscriptionPaymentRequests, subscriptionPaymentConfig, loginReviews }: Props) {
+export default function SettingsPageClient({ billingAsOf, business, ownerProfile, passwordAuthenticatedSession, subscription, subscriptionPlans, subscriptionPaymentRequests, subscriptionPaymentConfig, loginReviews }: Props) {
   return (
     <div className="flex flex-col gap-6" data-currency={business.currency}>
       {/* Page header */}
@@ -1374,7 +1338,12 @@ export default function SettingsPageClient({ billingAsOf, business, ownerProfile
       <LoginReviewsSection reviews={loginReviews} />
       <SubscriptionSection billingAsOf={billingAsOf} business={business} subscription={subscription} plans={subscriptionPlans} paymentRequests={subscriptionPaymentRequests} paymentConfig={subscriptionPaymentConfig} />
       <AppearanceSection userId={ownerProfile.id} />
-      <DangerZoneSection />
+      <DangerZoneSection
+        ownerProfile={ownerProfile}
+        business={business}
+        passwordAuthenticatedSession={passwordAuthenticatedSession}
+        subscriptionPaymentConfig={subscriptionPaymentConfig}
+      />
     </div>
   )
 }

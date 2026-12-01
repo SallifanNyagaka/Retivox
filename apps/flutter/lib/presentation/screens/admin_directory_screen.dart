@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/auth/retivox_user.dart';
 import '../../features/dashboard/dashboard_repository.dart';
@@ -122,6 +123,140 @@ class _AdminDirectoryScreenState extends State<AdminDirectoryScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(error.toString())));
+    }
+  }
+
+  Future<void> _removeAdmin(Map<String, dynamic> admin) async {
+    final id = admin['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    final password = TextEditingController();
+    final confirmation = TextEditingController();
+    var reasonCode = 'left_business';
+    var submitting = false;
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Remove administrator?'),
+          content: SizedBox(
+            width: 460,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '${admin['name'] ?? 'This administrator'} will lose access to ${widget.user.businessName} and its branch assignments. Historical transactions and approvals remain. Any independent business association is preserved.',
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: reasonCode,
+                    decoration: const InputDecoration(labelText: 'Reason'),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'left_business',
+                        child: Text('Left the business'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'role_change',
+                        child: Text('Role changed'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'performance',
+                        child: Text('Performance concern'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'security',
+                        child: Text('Security concern'),
+                      ),
+                      DropdownMenuItem(value: 'other', child: Text('Other')),
+                      DropdownMenuItem(
+                        value: 'prefer_not_to_say',
+                        child: Text('Prefer not to say'),
+                      ),
+                    ],
+                    onChanged: (value) =>
+                        setDialogState(() => reasonCode = value ?? reasonCode),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: password,
+                    obscureText: true,
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Your current password',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: confirmation,
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Type DELETE to confirm',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed:
+                  submitting ||
+                      password.text.isEmpty ||
+                      confirmation.text != 'DELETE'
+                  ? null
+                  : () async {
+                      setDialogState(() => submitting = true);
+                      try {
+                        final response = await widget.repository
+                            .removeBusinessStaff(
+                              user: widget.user,
+                              targetUserId: id,
+                              password: password.text,
+                              requestId: const Uuid().v4(),
+                              reasonCode: reasonCode,
+                            );
+                        if (dialogContext.mounted)
+                          Navigator.pop(dialogContext, response);
+                      } catch (error) {
+                        if (dialogContext.mounted) {
+                          setDialogState(() => submitting = false);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(error.toString())),
+                          );
+                        }
+                      }
+                    },
+              child: submitting
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Remove access'),
+            ),
+          ],
+        ),
+      ),
+    );
+    password.dispose();
+    confirmation.dispose();
+    if (result != null && mounted) {
+      _refresh();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result['status'] == 'completed'
+                ? 'Administrator access removed; history remains.'
+                : 'Administrator access removed; authentication cleanup is pending.',
+          ),
+        ),
+      );
     }
   }
 
@@ -370,6 +505,16 @@ class _AdminDirectoryScreenState extends State<AdminDirectoryScreen> {
                                 row['is_active'] == true
                                     ? Icons.pause_circle_outline
                                     : Icons.play_circle_outline,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Remove administrator access',
+                              onPressed: row['is_active'] == true
+                                  ? () => _removeAdmin(row)
+                                  : null,
+                              icon: Icon(
+                                Icons.person_remove_outlined,
+                                color: Theme.of(context).colorScheme.error,
                               ),
                             ),
                           ],

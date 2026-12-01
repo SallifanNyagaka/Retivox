@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { BarChart3, Building2, CreditCard, LogOut, Mail, MessageSquareQuote, Moon, Settings, ShieldCheck, Tags, Wrench } from 'lucide-react'
+import { Archive, BarChart3, Building2, CreditCard, LogOut, Mail, MessageSquareQuote, Moon, Settings, ShieldCheck, Tags, Wrench } from 'lucide-react'
 import { requirePlatformUser } from '../../../lib/platform/auth'
 import { logoutPlatformUser } from '../actions'
 
@@ -16,6 +16,7 @@ const navItems = [
   { href: '/platform/dormant', label: 'Dormancy', icon: Moon },
   { href: '/platform/reviews', label: 'Reviews', icon: MessageSquareQuote },
   { href: '/platform/login-attempts', label: 'Login attempts', icon: ShieldCheck },
+  { href: '/platform/account-history', label: 'Account history', icon: Archive },
 ]
 
 export default async function PlatformConsoleLayout({ children }: { children: ReactNode }) {
@@ -37,7 +38,7 @@ export default async function PlatformConsoleLayout({ children }: { children: Re
           borderRight: '1px solid rgba(255,255,255,0.08)',
         }}
       >
-        <div className="flex h-full flex-col gap-6 px-5 py-6">
+        <div className="flex flex-col gap-3 px-3 py-4 lg:h-full lg:gap-6 lg:px-5 lg:py-6">
           <div>
             <Link href="/platform" style={{ color: '#f8f3e8', fontSize: 22, fontWeight: 950, textDecoration: 'none', letterSpacing: '-0.04em' }}>
               Retivox Dev
@@ -57,18 +58,18 @@ export default async function PlatformConsoleLayout({ children }: { children: Re
             </p>
           </div>
 
-          <nav className="flex flex-col gap-2">
+          <nav aria-label="Platform navigation" className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
             {navItems.map((item) => {
               const Icon = item.icon
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className="flex items-center gap-3 rounded-xl"
+                  className="flex shrink-0 items-center gap-2 rounded-xl lg:gap-3"
                   style={{
                     color: '#f8f3e8',
                     textDecoration: 'none',
-                    padding: '11px 12px',
+                    padding: '9px 11px',
                     backgroundColor: 'rgba(255,255,255,0.06)',
                     border: '1px solid rgba(255,255,255,0.08)',
                     fontSize: 13,
@@ -82,7 +83,7 @@ export default async function PlatformConsoleLayout({ children }: { children: Re
             })}
           </nav>
 
-          <div style={{ marginTop: 'auto' }}>
+          <div className="lg:mt-auto">
             <form action={logoutPlatformUser}>
               <button
                 type="submit"

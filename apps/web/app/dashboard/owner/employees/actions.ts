@@ -17,6 +17,7 @@ import { requireRole } from '../../../../lib/auth/helpers'
 import { findRetivoxEmailsInUse, isRetivoxEmailInUse, RETIVOX_EMAIL_IN_USE_MESSAGE } from '../../../../lib/auth/accountEmail'
 import logger from '../../../../lib/logger'
 import { getSpreadsheetValue, parseSpreadsheetFile } from '../../../../lib/spreadsheets/workbooks'
+import { removeBusinessStaff } from '../../../../lib/accountLifecycle'
 import type { BranchRow, EmployeeUserRow, UserBranchRoleRow } from './types'
 
 /**
@@ -75,7 +76,10 @@ const deactivateEmployeeSchema = z.object({
 
 const deleteEmployeeSchema = z.object({
   userId: z.string().uuid(),
-  reason: z.string().trim().max(240).optional(),
+  requestId: z.string().uuid(),
+  password: z.string().min(1).max(256),
+  confirmation: z.literal('DELETE'),
+  reason: z.enum(['left_business', 'role_change', 'performance', 'security', 'other', 'prefer_not_to_say']),
 })
 
 /**
@@ -829,7 +833,10 @@ export async function importEmployees(_prevState: FormState, formData: FormData)
 export async function deleteEmployee(_prevState: FormState, formData: FormData): Promise<FormState> {
   const validation = deleteEmployeeSchema.safeParse({
     userId: getString(formData, 'userId'),
-    reason: getString(formData, 'reason') || undefined,
+    requestId: getString(formData, 'requestId'),
+    password: formData.get('password'),
+    confirmation: getString(formData, 'confirmation'),
+    reason: getString(formData, 'reason'),
   })
 
   if (!validation.success) {
@@ -843,6 +850,7 @@ export async function deleteEmployee(_prevState: FormState, formData: FormData):
     logger.error('deleteEmployee: missing business id', { userId: profile.id })
     return { error: 'Business context missing', success: false }
   }
+  if (!profile.email) return { error: 'The signed-in account email is unavailable for fresh verification.', success: false }
 
   try {
     const supabase = await createClient()
@@ -869,29 +877,22 @@ export async function deleteEmployee(_prevState: FormState, formData: FormData):
       return { error: `${employee.name} is already deleted`, success: false }
     }
 
-    const serviceClient = getServiceClient()
-    const { error: authDeleteError } = await serviceClient.auth.admin.deleteUser(employee.id)
-
-    if (authDeleteError && !authDeleteError.message.toLowerCase().includes('not found')) {
-      logger.error('deleteEmployee: auth user cleanup failed', { businessId, userId: employee.id, error: authDeleteError })
-      return { error: authDeleteError.message ?? 'Employee deleted from app data, but auth cleanup failed', success: false }
-    }
-
-    const { error: deleteError } = await supabase.rpc('manager_close_staff_account', {
-      p_user_id: employee.id,
-      p_reason: validation.data.reason ?? null,
+    const result = await removeBusinessStaff({
+      actorId: profile.id, actorEmail: profile.email, password: validation.data.password,
+      businessId, targetUserId: employee.id, requestId: validation.data.requestId,
+      reasonCode: validation.data.reason,
     })
-
-    if (deleteError) {
-      logger.error('deleteEmployee: close account RPC failed', { businessId, userId: employee.id, error: deleteError })
-      return { error: deleteError.message ?? 'Auth access was closed, but the employee profile could not be removed. Retry the close action.', success: false }
-    }
 
     revalidatePath('/dashboard/owner/employees')
     revalidatePath('/dashboard/owner/branches')
     revalidatePath('/dashboard/admin/employees')
-    logger.info('Employee hard-deleted', { businessId, userId: employee.id, actor: profile.id })
-    return { error: null, success: true, message: 'Employee account closed. Its email is now available for registration.' }
+    logger.info('Employee access removed', { businessId, userId: employee.id, actor: profile.id })
+    return {
+      error: null, success: true,
+      message: result.status === 'completed'
+        ? 'Employee access was removed. Historical activity remains available.'
+        : 'Employee access was removed. Authentication account retirement is queued for retry.',
+    }
   } catch (error: unknown) {
     logger.error('deleteEmployee: unexpected error', { businessId, error })
     return { error: error instanceof Error ? error.message : 'Server error', success: false }

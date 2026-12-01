@@ -16,6 +16,7 @@ import { requireRole } from '../../../../lib/auth/helpers'
 import { isRetivoxEmailInUse, RETIVOX_EMAIL_IN_USE_MESSAGE } from '../../../../lib/auth/accountEmail'
 import logger from '../../../../lib/logger'
 import { createClient } from '../../../../lib/supabase/server'
+import { removeBusinessStaff } from '../../../../lib/accountLifecycle'
 
 /**
  * Standard state returned to admin employee forms.
@@ -86,7 +87,10 @@ const setEmployeeBranchAccessSchema = z.object({
 
 const closeEmployeeAccountSchema = z.object({
   userId: z.string().uuid(),
-  reason: z.string().trim().max(240).optional(),
+  requestId: z.string().uuid(),
+  password: z.string().min(1).max(256),
+  confirmation: z.literal('DELETE'),
+  reason: z.enum(['left_business', 'role_change', 'performance', 'security', 'other', 'prefer_not_to_say']),
 })
 
 /**
@@ -412,10 +416,14 @@ export async function closeAdminEmployeeAccount(
   const profile = await requireRole([GlobalRole.Admin])
   const businessId = profile.business_id
   if (!businessId) return { error: 'Business context missing', success: false }
+  if (!profile.email) return { error: 'The signed-in account email is unavailable for fresh verification.', success: false }
 
   const validation = closeEmployeeAccountSchema.safeParse({
     userId: getString(formData, 'userId'),
-    reason: getString(formData, 'reason') || undefined,
+    requestId: getString(formData, 'requestId'),
+    password: formData.get('password'),
+    confirmation: getString(formData, 'confirmation'),
+    reason: getString(formData, 'reason'),
   })
   if (!validation.success) {
     return { error: validation.error.errors[0]?.message ?? 'Invalid close account request', success: false }
@@ -455,22 +463,23 @@ export async function closeAdminEmployeeAccount(
 
     await assertBranchAccess(profile.id, managedAssignments[0].branch_id, 'admin', 'close_employee_account')
 
-    // Remove Auth first so the account cannot refresh credentials while the
-    // profile is being finalized. If the database step fails, the retained
-    // profile keeps the email reserved and this action can be retried.
-    const { error: authDeleteError } = await serviceClient.auth.admin.deleteUser(employee.id)
-    if (authDeleteError && !authDeleteError.message.toLowerCase().includes('not found')) {
-      throw authDeleteError
-    }
-
-    const { error: closeError } = await supabase.rpc('manager_close_staff_account', {
-      p_user_id: employee.id,
-      p_reason: validation.data.reason ?? null,
+    const result = await removeBusinessStaff({
+      actorId: profile.id,
+      actorEmail: profile.email,
+      password: validation.data.password,
+      businessId,
+      targetUserId: employee.id,
+      requestId: validation.data.requestId,
+      reasonCode: validation.data.reason,
     })
-    if (closeError) throw closeError
 
     revalidateEmployeeDashboards()
-    return { error: null, success: true, message: 'Employee account closed. Its email is now available for registration.' }
+    return {
+      error: null, success: true,
+      message: result.status === 'completed'
+        ? 'Employee access was removed. Historical activity remains available.'
+        : 'Employee access was removed. Authentication account retirement is queued for retry.',
+    }
   } catch (error: unknown) {
     logger.error('closeAdminEmployeeAccount failed', { businessId, userId: validation.data.userId, error })
     return { error: error instanceof Error ? error.message : 'Unable to close employee account', success: false }

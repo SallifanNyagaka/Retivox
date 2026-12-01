@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/auth/retivox_user.dart';
 import '../../features/dashboard/dashboard_repository.dart';
@@ -13,6 +15,8 @@ class AccountSettingsScreen extends StatefulWidget {
     required this.darkMode,
     required this.onDarkModeChanged,
     required this.onSignOut,
+    required this.pendingSales,
+    required this.onSyncPendingSales,
     super.key,
   });
 
@@ -21,6 +25,8 @@ class AccountSettingsScreen extends StatefulWidget {
   final bool darkMode;
   final Future<void> Function(bool enabled) onDarkModeChanged;
   final VoidCallback onSignOut;
+  final int pendingSales;
+  final Future<void> Function() onSyncPendingSales;
 
   @override
   State<AccountSettingsScreen> createState() => _AccountSettingsScreenState();
@@ -117,6 +123,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                 user: widget.user,
                 repository: widget.repository,
               ),
+              const SizedBox(height: 16),
+              _ownerDangerZone(context),
             ],
             const SizedBox(height: 16),
             Card(
@@ -168,6 +176,346 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
         ],
       ),
     );
+  }
+
+  Widget _ownerDangerZone(BuildContext context) {
+    final theme = Theme.of(context);
+    final passwordSession = widget.repository.isPasswordAuthenticatedSession(
+      widget.user.id,
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Danger zone',
+              style: theme.textTheme.titleLarge?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Delete your owner account and revoke its access to ${widget.user.businessName}.',
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            if (passwordSession)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _openOwnerExports,
+                    icon: const Icon(Icons.download_outlined),
+                    label: const Text('Open business exports'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _openPrivacyNotice,
+                    icon: const Icon(Icons.privacy_tip_outlined),
+                    label: const Text('Retention notice'),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: _confirmOwnerDeletion,
+                    icon: const Icon(Icons.delete_forever_outlined),
+                    label: const Text('Delete owner account'),
+                    style: FilledButton.styleFrom(
+                      foregroundColor: theme.colorScheme.error,
+                    ),
+                  ),
+                ],
+              )
+            else ...[
+              Text(
+                  'Self-service deletion is temporarily disabled in this release and is restricted to email/password accounts. Contact Retivox support for assisted deletion.',
+                style: theme.textTheme.bodySmall,
+              ),
+              OutlinedButton.icon(
+                onPressed: _openSupportSettings,
+                icon: const Icon(Icons.support_agent_outlined),
+                label: const Text('Contact Retivox support'),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Text(
+              'Business history is retained pending the retention policy review. Other offline devices cannot be checked from here.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openOwnerExports() async {
+    final baseUrl = widget.repository.webApiClient?.baseUrl.trim();
+    final uri = Uri.tryParse('$baseUrl/dashboard/owner/exports');
+    if (uri == null || !uri.hasAuthority || uri.scheme != 'https') {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('The Retivox web app URL is not configured.'),
+          ),
+        );
+      }
+      return;
+    }
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open the business export page.'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _openPrivacyNotice() async {
+    final baseUrl = widget.repository.webApiClient?.baseUrl.trim();
+    final uri = Uri.tryParse('$baseUrl/privacy');
+    if (uri == null || !uri.hasAuthority || uri.scheme != 'https') return;
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open the retention notice.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _openSupportSettings() async {
+    final baseUrl = widget.repository.webApiClient?.baseUrl.trim();
+    final base = Uri.tryParse(baseUrl ?? '');
+    if (base == null || !base.hasAuthority || base.scheme != 'https') return;
+    try {
+      await launchUrl(
+        base.resolve('/dashboard/owner/settings'),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open Retivox support options.'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _confirmOwnerDeletion() async {
+    final theme = Theme.of(context);
+    final password = TextEditingController();
+    final feedback = TextEditingController();
+    final confirmationController = TextEditingController();
+    var reasonCode = 'prefer_not_to_say';
+    var confirmation = '';
+    var acknowledged = false;
+    var submitting = false;
+    var syncing = false;
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Delete owner account?'),
+          content: SizedBox(
+            width: 560,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'If you are the only owner, ${widget.user.businessName} and its branches will be archived and staff access revoked. If another owner remains, the business stays active for them. Sales, stock, receivables, subscriptions and audit history remain protected. No payment is refunded.',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'This device has ${widget.pendingSales} pending sale(s). Sync them before deletion. Other offline devices cannot be checked.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  if (widget.pendingSales > 0) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: syncing || submitting
+                          ? null
+                          : () async {
+                              setDialogState(() => syncing = true);
+                              await widget.onSyncPendingSales();
+                              if (dialogContext.mounted)
+                                setDialogState(() => syncing = false);
+                            },
+                      icon: syncing
+                          ? const SizedBox.square(
+                              dimension: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.sync),
+                      label: Text(
+                        syncing ? 'Syncing saved sales…' : 'Sync pending sales',
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: reasonCode,
+                    decoration: const InputDecoration(labelText: 'Reason'),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'business_closed',
+                        child: Text('Business closed'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'subscription_cost',
+                        child: Text('Subscription cost'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'missing_functionality',
+                        child: Text('Missing functionality'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'performance',
+                        child: Text('Application performance'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'difficult_to_use',
+                        child: Text('Difficult to use'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'switching_system',
+                        child: Text('Switching systems'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'no_longer_needed',
+                        child: Text('No longer needed'),
+                      ),
+                      DropdownMenuItem(value: 'other', child: Text('Other')),
+                      DropdownMenuItem(
+                        value: 'prefer_not_to_say',
+                        child: Text('Prefer not to say'),
+                      ),
+                    ],
+                    onChanged: (value) =>
+                        setDialogState(() => reasonCode = value ?? reasonCode),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: feedback,
+                    maxLength: 1000,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Optional feedback',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: password,
+                    obscureText: true,
+                    autofillHints: const [AutofillHints.password],
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Current account password',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: confirmationController,
+                    onChanged: (value) =>
+                        setDialogState(() => confirmation = value),
+                    decoration: const InputDecoration(
+                      labelText: 'Type DELETE to confirm',
+                    ),
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: acknowledged,
+                    onChanged: (value) =>
+                        setDialogState(() => acknowledged = value ?? false),
+                    title: const Text(
+                      'I understand access is revoked immediately and the business may be archived.',
+                    ),
+                    controlAffinity: ListTileControlAffinity.leading,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting || syncing
+                  ? null
+                  : () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: theme.colorScheme.error,
+              ),
+              onPressed:
+                  submitting ||
+                      syncing ||
+                      widget.pendingSales > 0 ||
+                      !acknowledged ||
+                      confirmation != 'DELETE' ||
+                      password.text.isEmpty
+                  ? null
+                  : () async {
+                      setDialogState(() => submitting = true);
+                      try {
+                        if (!await widget.repository.isBackendReachable()) {
+                          throw Exception(
+                            'Connect this device to the internet before deleting the account.',
+                          );
+                        }
+                        final response = await widget.repository
+                            .deleteOwnerAccount(
+                              user: widget.user,
+                              password: password.text,
+                              requestId: const Uuid().v4(),
+                              reasonCode: reasonCode,
+                              feedback: feedback.text,
+                            );
+                        final status = response['status']?.toString();
+                        if (!dialogContext.mounted) return;
+                        Navigator.of(dialogContext).pop(true);
+                        final message = status == 'completed'
+                            ? 'Account deleted. Business access has been revoked.'
+                            : 'Business access has been revoked. Authentication cleanup is pending retry.';
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(SnackBar(content: Text(message)));
+                      } catch (error) {
+                        if (dialogContext.mounted) {
+                          setDialogState(() => submitting = false);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(error.toString())),
+                          );
+                        }
+                      }
+                    },
+              child: submitting
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Delete account'),
+            ),
+          ],
+        ),
+      ),
+    );
+    password.dispose();
+    feedback.dispose();
+    confirmationController.dispose();
+    if (result == true && mounted) widget.onSignOut();
   }
 
   Widget _cacheLabel(BuildContext context, DashboardSnapshot snapshot) {
