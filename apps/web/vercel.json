@@ -5,7 +5,8 @@
   "outputDirectory": ".next",
   "git": {
     "deploymentEnabled": {
-      "integration/release-candidate-2026-11-29": false
+      "integration/release-candidate-2026-11-29": false,
+      "backup/account-lifecycle-2026-12-01": false
     }
   }
 }
