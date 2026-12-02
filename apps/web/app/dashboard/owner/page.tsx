@@ -401,6 +401,8 @@ export default async function OwnerDashboardPage() {
   if (businessResponse.error) {
     throw businessResponse.error
   }
+  if (receivableResponse.error) throw receivableResponse.error
+  if (customerCountResponse.error) throw customerCountResponse.error
 
   const business = businessResponse.data as {
     currency: string
@@ -517,41 +519,37 @@ export default async function OwnerDashboardPage() {
           deltaType="neutral"
           icon={<StoreIcon />}
         /></Link>
-        <Link href="/dashboard/owner/transactions" aria-label="Review pending approvals" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard
+        {metrics.pendingApprovals > 0 ? <Link href="/dashboard/owner/transactions" aria-label="Review pending approvals" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard
           label="Pending approvals"
           value={metrics.pendingApprovals.toString()}
-          deltaType={metrics.pendingApprovals > 0 ? 'down' : 'neutral'}
-          valueColor={
-            metrics.pendingApprovals > 0
-              ? 'var(--color-accent)'
-              : 'var(--color-text-primary)'
-          }
+          deltaType="down"
+          valueColor="var(--color-accent)"
           icon={<AlertIcon />}
-        /></Link>
-        <Link href="/dashboard/owner/receivables" aria-label="View outstanding credit balances" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard label="Total lent (outstanding)" value={formatCurrency(totalLent, currency)} deltaType={totalLent > 0 ? 'down' : 'neutral'} icon={<RevenueIcon />} /></Link>
-        <Link href="/dashboard/owner/customers" aria-label="Open customer directory" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard label="Customers" value={String(customerCountResponse.count ?? 0)} deltaType="neutral" icon={<StoreIcon />} /></Link>
+        /></Link> : null}
+        {totalLent > 0 ? <Link href="/dashboard/owner/receivables" aria-label="View outstanding credit balances" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard label="Total lent (outstanding)" value={formatCurrency(totalLent, currency)} deltaType="down" icon={<RevenueIcon />} /></Link> : null}
+        {(customerCountResponse.count ?? 0) > 0 ? <Link href="/dashboard/owner/customers" aria-label="Open customer directory" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard label="Customers" value={String(customerCountResponse.count)} deltaType="neutral" icon={<StoreIcon />} /></Link> : null}
       </div>
 
-      <Card padding="md">
+      {topCustomers.length > 0 ? <Card padding="md">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><CardHeader title="Top purchasing customers" /><p className="m-0 text-xs text-gray-500">Ranked by retained purchase value. Credit repayments are not counted as new purchases.</p></div><Link href="/dashboard/owner/customers" className="btn-outline rounded-lg px-3 py-2">View rankings</Link></div>
-        {topCustomers.length === 0 ? <p className="mt-3 text-sm text-gray-500">No completed customer purchases yet.</p> : <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{topCustomers.slice(0, 3).map((customer, index) => <Link key={customer.customer_id} href={`/dashboard/owner/customers/${customer.customer_id}`} className="flex min-w-0 items-center gap-3 rounded-lg border p-3 hover:border-emerald-500"><span className="font-bold text-emerald-800">{index + 1}</span><span className="min-w-0 flex-1"><strong className="block truncate">{customer.customer_name}</strong><span className="text-xs text-gray-500">{Number(customer.purchase_count)} purchases</span></span><strong className="shrink-0 text-sm">{formatCurrency(Number(customer.purchase_value), currency)}</strong></Link>)}</div>}
-      </Card>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{topCustomers.slice(0, 3).map((customer, index) => <Link key={customer.customer_id} href={`/dashboard/owner/customers/${customer.customer_id}`} className="flex min-w-0 items-center gap-3 rounded-lg border p-3 hover:border-emerald-500"><span className="font-bold text-emerald-800">{index + 1}</span><span className="min-w-0 flex-1"><strong className="block truncate">{customer.customer_name}</strong><span className="text-xs text-gray-500">{Number(customer.purchase_count)} purchases</span></span><strong className="shrink-0 text-sm">{formatCurrency(Number(customer.purchase_value), currency)}</strong></Link>)}</div>
+      </Card> : null}
 
-      <Card padding="md">
+      {Object.keys(metrics.paymentMethodsToday).length > 0 ? <Card padding="md">
         <div className="flex items-center justify-between gap-3">
           <CardHeader title="Payments received today" />
           <Link href="/dashboard/owner/finances" className="btn-outline rounded-lg px-3 py-2">View finances</Link>
         </div>
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          {Object.entries(metrics.paymentMethodsToday).length === 0 ? <span style={{ color: 'var(--color-text-muted)' }}>No payments recorded today.</span> : Object.entries(metrics.paymentMethodsToday).map(([method, amount]) => (
+          {Object.entries(metrics.paymentMethodsToday).map(([method, amount]) => (
             <span key={method} style={{ color: 'var(--color-text-primary)' }}><strong>{method.replace(/_/g, ' ')}:</strong> {formatCurrency(amount, currency)}</span>
           ))}
         </div>
-      </Card>
+      </Card> : null}
 
       {/* Branch overview + Stock alerts */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2">
+      <div className={`grid grid-cols-1 gap-4 ${typedAlerts.length > 0 ? 'lg:grid-cols-3' : ''}`}>
+        <div className={typedAlerts.length > 0 ? 'lg:col-span-2' : undefined}>
           <Card padding="md">
             <div className="flex items-center justify-between gap-3"><CardHeader title="Branch overview" /><Link href="/dashboard/owner/branches" className="btn-outline rounded-lg px-3 py-2">View branches</Link></div>
             {typedBranches.length === 0 ? (
@@ -568,33 +566,22 @@ export default async function OwnerDashboardPage() {
           </Card>
         </div>
 
-        <Card padding="md">
+        {typedAlerts.length > 0 ? <Card padding="md">
           <div className="flex items-center justify-between gap-3"><CardHeader title="Stock alerts" /><Link href="/dashboard/owner/stock" className="btn-outline rounded-lg px-3 py-2">Review stock</Link></div>
-          {typedAlerts.length === 0 ? (
-            <p style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
-              All stock levels are healthy.
-            </p>
-          ) : (
             <div className="flex flex-col gap-3">
               {typedAlerts.map(alert => (
                 <StockAlertRow key={alert.id} alert={alert} />
               ))}
             </div>
-          )}
-        </Card>
+        </Card> : null}
       </div>
 
       <OperationalAlertsPanel alerts={operationalAlerts} />
 
       {/* Pending approvals + Recent transactions */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card padding="md">
+      {typedPayments.length > 0 || typedPrices.length > 0 || typedTransactions.length > 0 ? <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {typedPayments.length > 0 || typedPrices.length > 0 ? <Card padding="md" className={typedTransactions.length === 0 ? 'lg:col-span-2' : undefined}>
           <div className="flex items-center justify-between gap-3"><CardHeader title="Pending approvals" /><Link href="/dashboard/owner/transactions" className="btn-outline rounded-lg px-3 py-2">Review</Link></div>
-          {typedPayments.length === 0 && typedPrices.length === 0 ? (
-            <p style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
-              No pending approvals. You&apos;re all caught up.
-            </p>
-          ) : (
             <div className="flex flex-col gap-3">
               {typedPayments.map(payment => (
                 <PaymentApprovalRow
@@ -611,16 +598,10 @@ export default async function OwnerDashboardPage() {
                 />
               ))}
             </div>
-          )}
-        </Card>
+        </Card> : null}
 
-        <Card padding="md">
+        {typedTransactions.length > 0 ? <Card padding="md" className={typedPayments.length === 0 && typedPrices.length === 0 ? 'lg:col-span-2' : undefined}>
           <div className="flex items-center justify-between gap-3"><CardHeader title="Recent transactions" /><Link href="/dashboard/owner/transactions" className="btn-outline rounded-lg px-3 py-2">View history</Link></div>
-          {typedTransactions.length === 0 ? (
-            <p style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
-              No transactions yet today.
-            </p>
-          ) : (
             <div className="flex flex-col">
               {typedTransactions.map((tx, index) => (
                 <TransactionRow
@@ -631,9 +612,8 @@ export default async function OwnerDashboardPage() {
                 />
               ))}
             </div>
-          )}
-        </Card>
-      </div>
+        </Card> : null}
+      </div> : null}
     </div>
   )
 }

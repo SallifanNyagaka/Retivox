@@ -44,6 +44,7 @@ class _OverviewSectionState extends State<OverviewSection> {
   OfflineSalesSummary? _offlineSales;
   bool _loading = true;
   String? _error;
+  int _loadGeneration = 0;
   final _money = NumberFormat('#,##0.00', 'en_KE');
   Timer? _refreshTimer;
 
@@ -65,12 +66,25 @@ class _OverviewSectionState extends State<OverviewSection> {
   @override
   void didUpdateWidget(covariant OverviewSection oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.refreshVersion != oldWidget.refreshVersion) {
+    final accountChanged =
+        widget.user.id != oldWidget.user.id ||
+        widget.user.businessId != oldWidget.user.businessId ||
+        widget.user.role != oldWidget.user.role;
+    if (accountChanged) {
+      setState(() {
+        _snapshot = null;
+        _offlineSales = null;
+        _loading = true;
+        _error = null;
+      });
+      unawaited(_load());
+    } else if (widget.refreshVersion != oldWidget.refreshVersion) {
       unawaited(_load());
     }
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     if (mounted) {
       setState(() {
         _loading = _snapshot == null;
@@ -92,14 +106,13 @@ class _OverviewSectionState extends State<OverviewSection> {
     } catch (error) {
       overviewError = error;
     }
-    if (mounted) {
-      setState(() {
-        if (data != null) _snapshot = data;
-        if (localSales != null) _offlineSales = localSales;
-        _error = overviewError?.toString();
-      });
-    }
-    if (mounted) setState(() => _loading = false);
+    if (!mounted || generation != _loadGeneration) return;
+    setState(() {
+      if (data != null) _snapshot = data;
+      if (localSales != null) _offlineSales = localSales;
+      _error = overviewError?.toString();
+      _loading = false;
+    });
   }
 
   Future<void> _refresh() async {
@@ -207,6 +220,12 @@ class _OverviewSectionState extends State<OverviewSection> {
   double _number(Object? value) => value is num
       ? value.toDouble()
       : double.tryParse(value?.toString() ?? '') ?? 0;
+
+  bool _hasMeaningfulPerformance(List<Map<String, dynamic>> rows) => rows.any(
+    (row) =>
+        _number(row['sales'] ?? row['revenue'] ?? row['totalSales']) > 0 ||
+        _number(row['transactions'] ?? row['transactionCount']) > 0,
+  );
 
   String _name(Map<String, dynamic> row) =>
       row['name']?.toString() ??
@@ -327,20 +346,22 @@ class _OverviewSectionState extends State<OverviewSection> {
           Icons.payments_rounded,
           destination: 'transactions',
         ),
-        _metric(
-          'Pending approvals',
-          '${overview.pendingApprovals}',
-          Icons.pending_actions_outlined,
-          warning: overview.pendingApprovals > 0,
-          destination: 'cash_deposits',
-        ),
-        _metric(
-          'Low stock alerts',
-          '${overview.stockAlerts.length}',
-          Icons.inventory_2_outlined,
-          warning: overview.stockAlerts.isNotEmpty,
-          destination: 'stock',
-        ),
+        if (overview.pendingApprovals > 0)
+          _metric(
+            'Pending approvals',
+            '${overview.pendingApprovals}',
+            Icons.pending_actions_outlined,
+            warning: true,
+            destination: 'cash_deposits',
+          ),
+        if (overview.stockAlerts.isNotEmpty)
+          _metric(
+            'Low stock alerts',
+            '${overview.stockAlerts.length}',
+            Icons.inventory_2_outlined,
+            warning: true,
+            destination: 'stock',
+          ),
       ];
       if (widget.user.role == RetivoxRole.owner) {
         metrics.addAll([
@@ -350,12 +371,13 @@ class _OverviewSectionState extends State<OverviewSection> {
             Icons.trending_up_rounded,
             destination: 'finances',
           ),
-          _metric(
-            'Total lent (outstanding)',
-            '${widget.user.currency} ${_amount(overview.totalLent)}',
-            Icons.account_balance_wallet_outlined,
-            destination: 'finances',
-          ),
+          if (overview.totalLent > 0)
+            _metric(
+              'Total lent (outstanding)',
+              '${widget.user.currency} ${_amount(overview.totalLent)}',
+              Icons.account_balance_wallet_outlined,
+              destination: 'finances',
+            ),
           _metric(
             'Losses today',
             '${widget.user.currency} ${_amount(overview.totalLosses)}',
@@ -469,6 +491,7 @@ class _OverviewSectionState extends State<OverviewSection> {
       };
     }).toList();
     final allAlerts = [...creditRows, ...alerts];
+    if (allAlerts.isEmpty) return const SizedBox.shrink();
     return RetivoxCard(
       padding: RetivoxCardPadding.md,
       onTap: () => widget.onNavigate?.call('transactions'),
@@ -515,6 +538,7 @@ class _OverviewSectionState extends State<OverviewSection> {
   }
 
   Widget _recentTransactions(List<Map<String, dynamic>> rows) {
+    if (rows.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final muted = theme.brightness == Brightness.dark
         ? RetivoxTheme.textMutedDark
@@ -632,6 +656,55 @@ class _OverviewSectionState extends State<OverviewSection> {
         : 'Updated ${DateFormat('MMM d, h:mm a').format(updated)}';
     final isOwner = widget.user.role == RetivoxRole.owner;
     final isAdmin = widget.user.role == RetivoxRole.admin;
+    final showOfflineSales =
+        _offlineSales == null ||
+        _offlineSales!.pendingCount > 0 ||
+        _offlineSales!.failedCount > 0;
+    final productCards = <Widget>[
+      if (overview.bestSellingItems.isNotEmpty)
+        _rankedCard(
+          'Best-selling items today',
+          overview.bestSellingItems,
+          emptyText: 'No item sales recorded today.',
+          destination: 'products',
+        ),
+      if (overview.lowSellingItems.isNotEmpty)
+        _rankedCard(
+          'Lowest-selling items today',
+          overview.lowSellingItems,
+          emptyText: 'No low-selling items to show.',
+          destination: 'products',
+        ),
+    ];
+    final performanceCards = <Widget>[
+      if ((isOwner || isAdmin) &&
+          overview.activeBranches > 1 &&
+          _hasMeaningfulPerformance(overview.bestStores))
+        _rankedCard(
+          'Best-performing stores',
+          overview.bestStores,
+          emptyText: 'No store performance data today.',
+          showCurrency: true,
+          emphasize: true,
+          destination: 'branches',
+        ),
+      if ((isOwner || isAdmin) && overview.bestEmployees.isNotEmpty)
+        _rankedCard(
+          'Best-performing employees',
+          overview.bestEmployees,
+          emptyText: 'No employee sales data today.',
+          showCurrency: true,
+          destination: 'employees',
+        ),
+      if (isOwner && overview.bestAdmins.isNotEmpty)
+        _rankedCard(
+          'Best-performing admins',
+          overview.bestAdmins,
+          emptyText: 'No admin sales data today.',
+          showCurrency: true,
+          destination: 'admins',
+        ),
+    ];
 
     return RefreshIndicator(
       onRefresh: _refresh,
@@ -685,91 +758,51 @@ class _OverviewSectionState extends State<OverviewSection> {
           ],
           const SizedBox(height: 16),
           _metricGrid(overview),
-          const SizedBox(height: 16),
-          _offlineSalesCard(),
-          const SizedBox(height: 16),
-          _alerts(overview.operationalAlerts, overview.creditDueAlerts),
-          const SizedBox(height: 16),
-          LayoutBuilder(
+          if (showOfflineSales) ...[
+            const SizedBox(height: 16),
+            _offlineSalesCard(),
+          ],
+          if (overview.operationalAlerts.isNotEmpty ||
+              overview.creditDueAlerts.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _alerts(overview.operationalAlerts, overview.creditDueAlerts),
+          ],
+          if (productCards.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            LayoutBuilder(
             builder: (context, constraints) {
-              if (constraints.maxWidth < 760) {
+              if (productCards.length == 1 || constraints.maxWidth < 760) {
                 return Column(
-                  children: [
-                    _rankedCard(
-                      'Best-selling items today',
-                      overview.bestSellingItems,
-                      emptyText: 'No item sales recorded today.',
-                      destination: 'products',
-                    ),
-                    const SizedBox(height: 12),
-                    _rankedCard(
-                      'Lowest-selling items today',
-                      overview.lowSellingItems,
-                      emptyText: 'No low-selling items to show.',
-                      destination: 'products',
-                    ),
-                  ],
+                  children: productCards
+                      .expand((card) => [card, const SizedBox(height: 12)])
+                      .toList()
+                    ..removeLast(),
                 );
               }
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: _rankedCard(
-                      'Best-selling items today',
-                      overview.bestSellingItems,
-                      emptyText: 'No item sales recorded today.',
-                      destination: 'products',
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _rankedCard(
-                      'Lowest-selling items today',
-                      overview.lowSellingItems,
-                      emptyText: 'No low-selling items to show.',
-                      destination: 'products',
-                    ),
-                  ),
+                  for (var i = 0; i < productCards.length; i++) ...[
+                    Expanded(child: productCards[i]),
+                    if (i < productCards.length - 1)
+                      const SizedBox(width: 12),
+                  ],
                 ],
               );
             },
           ),
-          if (isOwner || isAdmin) ...[
+          ],
+          if (performanceCards.isNotEmpty) ...[
             const SizedBox(height: 16),
             LayoutBuilder(
               builder: (context, constraints) {
-                final cards = <Widget>[
-                  _rankedCard(
-                    'Best-performing stores',
-                    overview.bestStores,
-                    emptyText: 'No store performance data today.',
-                    showCurrency: true,
-                    emphasize: true,
-                    destination: 'branches',
-                  ),
-                  _rankedCard(
-                    'Best-performing employees',
-                    overview.bestEmployees,
-                    emptyText: 'No employee sales data today.',
-                    showCurrency: true,
-                    destination: 'employees',
-                  ),
-                  if (isOwner)
-                    _rankedCard(
-                      'Best-performing admins',
-                      overview.bestAdmins,
-                      emptyText: 'No admin sales data today.',
-                      showCurrency: true,
-                      destination: 'admins',
-                    ),
-                ];
                 if (constraints.maxWidth < 760) {
                   return Column(
                     children: [
-                      for (var i = 0; i < cards.length; i++) ...[
-                        cards[i],
-                        if (i < cards.length - 1) const SizedBox(height: 12),
+                      for (var i = 0; i < performanceCards.length; i++) ...[
+                        performanceCards[i],
+                        if (i < performanceCards.length - 1)
+                          const SizedBox(height: 12),
                       ],
                     ],
                   );
@@ -777,25 +810,30 @@ class _OverviewSectionState extends State<OverviewSection> {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (var i = 0; i < cards.length; i++) ...[
-                      Expanded(child: cards[i]),
-                      if (i < cards.length - 1) const SizedBox(width: 12),
+                    for (var i = 0; i < performanceCards.length; i++) ...[
+                      Expanded(child: performanceCards[i]),
+                      if (i < performanceCards.length - 1)
+                        const SizedBox(width: 12),
                     ],
                   ],
                 );
               },
             ),
           ],
-          const SizedBox(height: 16),
-          _recentTransactions(overview.recentTransactions),
-          const SizedBox(height: 16),
-          _rankedCard(
-            'Branch overview',
-            overview.branchOverview,
-            emptyText: 'No branch performance data today.',
-            showCurrency: true,
-            destination: 'branches',
-          ),
+          if (overview.recentTransactions.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _recentTransactions(overview.recentTransactions),
+          ],
+          if (overview.branchOverview.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _rankedCard(
+              'Branch overview',
+              overview.branchOverview,
+              emptyText: 'No branch performance data today.',
+              showCurrency: true,
+              destination: 'branches',
+            ),
+          ],
           if (overview.stockAlerts.isNotEmpty) ...[
             const SizedBox(height: 16),
             _rankedCard(

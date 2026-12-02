@@ -239,7 +239,7 @@ export default async function EmployeeDashboardPage() {
       </div>
 
       {/* Recent transactions are scoped by employee_id and branch_id. */}
-      <div className="w-full">
+      {recentTransactions.length > 0 ? <div className="w-full">
       <Card padding="md">
         <CardHeader
           title="My recent transactions"
@@ -250,37 +250,6 @@ export default async function EmployeeDashboardPage() {
           }
         />
 
-        {recentTransactions.length === 0 ? (
-          <div className="flex flex-col items-center justify-center text-center" style={{ padding: '44px 20px', gap: 14 }}>
-            <div
-              className="rounded-2xl"
-              style={{
-                width: 84,
-                height: 84,
-                display: 'grid',
-                placeItems: 'center',
-                backgroundColor: 'var(--color-primary-light)',
-                color: 'var(--color-primary)',
-              }}
-            >
-              <SalesIcon />
-            </div>
-            <div>
-              <h2 style={{ fontSize: 20, fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
-                No transactions yet
-              </h2>
-              <p style={{ fontSize: 14, color: 'var(--color-text-muted)', marginTop: 8 }}>
-                Transactions you record at your assigned branch will appear here.
-              </p>
-            </div>
-            <Link href="/dashboard/employee/transactions/new" className="btn-primary" style={{ padding: '10px 20px', borderRadius: 8 }}>
-              Record transaction
-            </Link>
-            <Link href="/dashboard/employee/damaged-stock" className="btn-outline" style={{ padding: '10px 20px', borderRadius: 8 }}>
-              Report damaged stock
-            </Link>
-          </div>
-        ) : (
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderSpacing: 0 }}>
               <thead>
@@ -314,9 +283,8 @@ export default async function EmployeeDashboardPage() {
               </tbody>
             </table>
           </div>
-        )}
       </Card>
-      </div>
+      </div> : null}
     </div>
   )
 }

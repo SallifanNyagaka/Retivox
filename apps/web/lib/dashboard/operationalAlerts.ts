@@ -268,22 +268,22 @@ export async function getOperationalAlerts(
         .order('created_at', { ascending: false })
         .range(0, 9)
 
-      if (!cashDepositsResponse.error) {
-        ;((cashDepositsResponse.data ?? []) as CashDepositRow[]).forEach((deposit) => {
-          alerts.push({
-            id: `cash-variance-${deposit.id}`,
-            severity: 'high',
-            category: 'cash',
-            title: 'Cash deposit does not match sales',
-            description: `Deposit ${formatMoneyLike(toNumber(deposit.amount))} vs recorded cash ${formatMoneyLike(toNumber(deposit.expected_cash_amount))}. Variance: ${formatMoneyLike(toNumber(deposit.variance_amount))}.`,
-            branchId: deposit.branch_id,
-            branchName: branchesById.get(deposit.branch_id) ?? 'Unknown branch',
-            href: cashHref,
-          })
+      if (cashDepositsResponse.error) throw cashDepositsResponse.error
+      ;((cashDepositsResponse.data ?? []) as CashDepositRow[]).forEach((deposit) => {
+        alerts.push({
+          id: `cash-variance-${deposit.id}`,
+          severity: 'high',
+          category: 'cash',
+          title: 'Cash deposit does not match sales',
+          description: `Deposit ${formatMoneyLike(toNumber(deposit.amount))} vs recorded cash ${formatMoneyLike(toNumber(deposit.expected_cash_amount))}. Variance: ${formatMoneyLike(toNumber(deposit.variance_amount))}.`,
+          branchId: deposit.branch_id,
+          branchName: branchesById.get(deposit.branch_id) ?? 'Unknown branch',
+          href: cashHref,
         })
-      }
+      })
     } catch (error: unknown) {
       logger.warn('Cash deposit alerts unavailable', { businessId, error })
+      throw error
     }
 
     const severityRank: Record<OperationalAlertSeverity, number> = { high: 3, medium: 2, low: 1 }
@@ -292,6 +292,6 @@ export async function getOperationalAlerts(
       .slice(0, limit)
   } catch (error: unknown) {
     logger.error('getOperationalAlerts failed', { userId, businessId, error })
-    return []
+    throw error
   }
 }

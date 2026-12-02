@@ -61,7 +61,7 @@ async function getActiveBranchIds(businessId: string): Promise<string[]> {
   const supabase = await createClient()
 
   try {
-    const { data } = await runSoftDeleteAwareQuery<{ id: string }>(
+    const { data, error } = await runSoftDeleteAwareQuery<{ id: string }>(
       () =>
         supabase
           .from('branches')
@@ -78,10 +78,12 @@ async function getActiveBranchIds(businessId: string): Promise<string[]> {
       { table: 'branches', businessId, page: 'owner_active_branch_scope' }
     )
 
+    if (error) throw error
+
     return (data ?? []).map((branch) => branch.id)
   } catch (error) {
     logger.error('Failed to fetch active branch scope', { businessId, error })
-    return []
+    throw error
   }
 }
 
@@ -105,13 +107,16 @@ export async function getOwnerMetrics(businessId: string) {
       return { totalRevenue: 0, verifiedSales: 0, unverifiedSales: 0, txCount: 0, pendingApprovals: 0, paymentMethodsToday: {} as Record<string, number> }
     }
 
-    const { data: revenueData } = await supabase
+    const revenueResponse = await supabase
       .from('transactions')
       .select('total_amount, status')
       .eq('business_id', businessId)
       .in('branch_id', activeBranchIds)
       .in('status', ['synced', 'verified', 'pending_verify'])
       .gte('recorded_at', todayStart)
+
+    if (revenueResponse.error) throw revenueResponse.error
+    const revenueData = revenueResponse.data
 
     const verifiedSales = revenueData?.reduce((sum, transaction) => {
       return ['synced', 'verified'].includes(String(transaction.status))
@@ -126,36 +131,45 @@ export async function getOwnerMetrics(businessId: string) {
     const totalRevenue = verifiedSales + unverifiedSales
 
     // Transaction count today
-    const { count: txCount } = await supabase
+    const txCountResponse = await supabase
       .from('transactions')
       .select('id', { count: 'exact', head: true })
       .eq('business_id', businessId)
       .in('branch_id', activeBranchIds)
       .gte('recorded_at', todayStart)
 
+    if (txCountResponse.error) throw txCountResponse.error
+
     // Pending payments verification
-    const { count: pendingPayments } = await supabase
+    const pendingPaymentsResponse = await supabase
       .from('payments')
       .select('id, transactions!inner(branch_id)', { count: 'exact', head: true })
       .eq('business_id', businessId)
       .eq('status', 'pending_verify')
       .in('transactions.branch_id', activeBranchIds)
 
+    if (pendingPaymentsResponse.error) throw pendingPaymentsResponse.error
+
     // Pending price change requests
-    const { count: pendingPrices } = await supabase
+    const pendingPricesResponse = await supabase
       .from('price_change_requests')
       .select('id, branch_product_prices!inner(branch_id)', { count: 'exact', head: true })
       .eq('business_id', businessId)
       .eq('status', 'pending_approval')
       .in('branch_product_prices.branch_id', activeBranchIds)
 
-    const { data: paymentsToday } = await supabase
+    if (pendingPricesResponse.error) throw pendingPricesResponse.error
+
+    const paymentsTodayResponse = await supabase
       .from('payments')
       .select('payment_method, amount, status, transactions!inner(branch_id, status)')
       .eq('business_id', businessId)
       .in('transactions.branch_id', activeBranchIds)
       .gte('payment_at', todayStart)
       .neq('status', 'rejected')
+
+    if (paymentsTodayResponse.error) throw paymentsTodayResponse.error
+    const paymentsToday = paymentsTodayResponse.data
 
     const paymentMethodsToday: Record<string, number> = {}
     for (const payment of paymentsToday ?? []) {
@@ -168,13 +182,13 @@ export async function getOwnerMetrics(businessId: string) {
       totalRevenue,
       verifiedSales,
       unverifiedSales,
-      txCount: txCount ?? 0,
-      pendingApprovals: (pendingPayments ?? 0) + (pendingPrices ?? 0),
+      txCount: txCountResponse.count ?? 0,
+      pendingApprovals: (pendingPaymentsResponse.count ?? 0) + (pendingPricesResponse.count ?? 0),
       paymentMethodsToday,
     }
   } catch (error) {
     logger.error('Failed to fetch owner metrics', { businessId, error })
-    return { totalRevenue: 0, verifiedSales: 0, unverifiedSales: 0, txCount: 0, pendingApprovals: 0, paymentMethodsToday: {} as Record<string, number> }
+    throw error
   }
 }
 
@@ -192,7 +206,7 @@ export async function getBranchSummaries(businessId: string) {
     const activeBranchIds = await getActiveBranchIds(businessId)
 
     // Get all branches
-    const { data: branches } = await runSoftDeleteAwareQuery<{
+    const branchesResponse = await runSoftDeleteAwareQuery<{
       id: string
       name: string
       location: string
@@ -214,18 +228,22 @@ export async function getBranchSummaries(businessId: string) {
           .order('created_at', { ascending: true }),
       { table: 'branches', businessId, page: 'owner_dashboard_summary' }
     )
+    if (branchesResponse.error) throw branchesResponse.error
+    const branches = branchesResponse.data
 
     if (!branches) return []
     if (activeBranchIds.length === 0) return branches.map((branch) => ({ ...branch, todayRevenue: 0 }))
 
     // Get today's total sales per branch, including owner-verified and pending verification.
-    const { data: transactions } = await supabase
+    const transactionsResponse = await supabase
       .from('transactions')
       .select('total_amount, branch_id')
       .eq('business_id', businessId)
       .in('branch_id', activeBranchIds)
       .in('status', ['synced', 'verified', 'pending_verify'])
       .gte('recorded_at', todayStart)
+    if (transactionsResponse.error) throw transactionsResponse.error
+    const transactions = transactionsResponse.data
 
     // Calculate revenue per branch
     const revenueByBranch: Record<string, number> = {}
@@ -241,7 +259,7 @@ export async function getBranchSummaries(businessId: string) {
     }))
   } catch (error) {
     logger.error('Failed to fetch branch summaries', { businessId, error })
-    return []
+    throw error
   }
 }
 
@@ -357,7 +375,7 @@ export async function getStockAlerts(businessId: string, branchIds?: string[], l
       .slice(0, limit)
   } catch (error) {
     logger.error('Failed to fetch stock alerts', { businessId, error })
-    return []
+    throw error
   }
 }
 
@@ -375,7 +393,7 @@ export async function getPendingApprovals(businessId: string) {
     }
 
     // Pending payment verifications
-    const { data: pendingPayments } = await supabase
+    const pendingPaymentsResponse = await supabase
       .from('payments')
       .select(`
         id,
@@ -391,9 +409,10 @@ export async function getPendingApprovals(businessId: string) {
       .in('transactions.branch_id', activeBranchIds)
       .order('payment_at', { ascending: false })
       .limit(5)
+    if (pendingPaymentsResponse.error) throw pendingPaymentsResponse.error
 
     // Pending price change requests
-    const { data: pendingPrices } = await supabase
+    const pendingPricesResponse = await supabase
       .from('price_change_requests')
       .select(`
         id,
@@ -410,14 +429,15 @@ export async function getPendingApprovals(businessId: string) {
       .in('branch_product_prices.branch_id', activeBranchIds)
       .order('requested_at', { ascending: false })
       .limit(5)
+    if (pendingPricesResponse.error) throw pendingPricesResponse.error
 
     return {
-      payments: pendingPayments ?? [],
-      prices: pendingPrices ?? [],
+      payments: pendingPaymentsResponse.data ?? [],
+      prices: pendingPricesResponse.data ?? [],
     }
   } catch (error) {
     logger.error('Failed to fetch pending approvals', { businessId, error })
-    return { payments: [], prices: [] }
+    throw error
   }
 }
 
@@ -434,7 +454,7 @@ export async function getRecentTransactions(businessId: string) {
       return []
     }
 
-    const { data } = await supabase
+    const response = await supabase
       .from('transactions')
       .select(`
         id,
@@ -450,10 +470,12 @@ export async function getRecentTransactions(businessId: string) {
       .order('recorded_at', { ascending: false })
       .limit(10)
 
-    return data ?? []
+    if (response.error) throw response.error
+
+    return response.data ?? []
   } catch (error) {
     logger.error('Failed to fetch recent transactions', { businessId, error })
-    return []
+    throw error
   }
 }
 

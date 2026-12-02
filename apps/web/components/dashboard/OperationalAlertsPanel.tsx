@@ -14,15 +14,12 @@ function getSeverityBadge(severity: OperationalAlert['severity']) {
 }
 
 export default function OperationalAlertsPanel({ alerts }: { alerts: OperationalAlert[] }) {
+  if (alerts.length === 0) return null
+
   return (
     <Card padding="md">
       <CardHeader title="Operational alerts" />
-      {alerts.length === 0 ? (
-        <p style={{ margin: 0, fontSize: 14, color: 'var(--color-text-muted)' }}>
-          No unusual store activity detected right now.
-        </p>
-      ) : (
-        <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3">
           {alerts.map((alert) => (
             <div
               key={alert.id}
@@ -61,8 +58,7 @@ export default function OperationalAlertsPanel({ alerts }: { alerts: Operational
               </div>
             </div>
           ))}
-        </div>
-      )}
+      </div>
     </Card>
   )
 }

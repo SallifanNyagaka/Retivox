@@ -570,7 +570,7 @@ export default async function AdminDashboardPage() {
           <Link href="/dashboard/admin/branches" aria-label="View assigned branches" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard label="Branches assigned" value={String(assignedBranches.length)} icon={<BranchIcon />} /></Link>
           <Link href="/dashboard/admin/transactions" aria-label="View today's sales" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard label="Sales today" value={String(todayTransactions.length)} icon={<SalesIcon />} /></Link>
           <Link href="/dashboard/admin/transactions" aria-label="View today's revenue transactions" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard label="Revenue today" value={formatMoney(todayRevenue, currency)} icon={<SalesIcon />} /></Link>
-          <Link href="/dashboard/admin/stock" aria-label="Review low-stock alerts" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard label="Low-stock alerts" value={String(lowStockItems.length)} icon={<StockIcon />} /></Link>
+          {lowStockItems.length > 0 ? <Link href="/dashboard/admin/stock" aria-label="Review low-stock alerts" className="min-w-0 rounded-xl transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2"><MetricCard label="Low-stock alerts" value={String(lowStockItems.length)} icon={<StockIcon />} /></Link> : null}
         </div>
 
         {/* Branch coverage */}
@@ -611,16 +611,11 @@ export default async function AdminDashboardPage() {
 
         <OperationalAlertsPanel alerts={operationalAlerts} />
 
-        {/* Activity grid */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-          <Card padding="md">
+        {/* Activity panels are useful only while they contain actionable rows. */}
+        {recentTransactions.length > 0 || lowStockItems.length > 0 ? <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          {recentTransactions.length > 0 ? <Card padding="md" className={lowStockItems.length === 0 ? 'xl:col-span-2' : undefined}>
             <CardHeader title="Recent transactions" />
 
-            {recentTransactions.length === 0 ? (
-              <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', margin: 0 }}>
-                No transactions have been recorded for your assigned branches yet.
-              </p>
-            ) : (
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderSpacing: 0 }}>
                   <thead>
@@ -667,17 +662,11 @@ export default async function AdminDashboardPage() {
                   </tbody>
                 </table>
               </div>
-            )}
-          </Card>
+          </Card> : null}
 
-          <Card padding="md">
+          {lowStockItems.length > 0 ? <Card padding="md" className={recentTransactions.length === 0 ? 'xl:col-span-2' : undefined}>
             <CardHeader title="Low stock alerts" />
 
-            {lowStockItems.length === 0 ? (
-              <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', margin: 0 }}>
-                No low-stock items for your assigned branches right now.
-              </p>
-            ) : (
               <div className="flex flex-col gap-3">
                 {lowStockItems.map((item) => {
                   const product = normalizeJoinedOne(item.products)
@@ -719,9 +708,8 @@ export default async function AdminDashboardPage() {
                   )
                 })}
               </div>
-            )}
-          </Card>
-        </div>
+          </Card> : null}
+        </div> : null}
     </div>
   )
 }
