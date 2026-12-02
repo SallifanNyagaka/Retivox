@@ -37,16 +37,11 @@ export default async function SettingsPage() {
   let subscriptionPaymentRequests: SubscriptionPaymentRequestRow[] = []
   let loginReviews: LoginReviewRow[] = []
   let pageError: string | null = null
-  let passwordAuthenticatedSession = false
+  const selfServiceDeletionEnabled = accountLifecycleEnabled
 
   try {
     const supabase = await createClient()
     const serviceClient = createServiceRoleClient()
-    const { data: claimsResult } = await supabase.auth.getClaims()
-    const amr = (claimsResult?.claims as { amr?: unknown } | undefined)?.amr
-    passwordAuthenticatedSession = accountLifecycleEnabled && Array.isArray(amr) && amr.some((method) =>
-      method && typeof method === 'object' && 'method' in method && method.method === 'password'
-    )
 
     const [businessResponse, ownerResponse, subscriptionResponse, paymentRequestsResponse, reviewsResponse, plansResponse, paymentConfigResponse] = await Promise.all([
       supabase
@@ -178,7 +173,7 @@ export default async function SettingsPage() {
         billingAsOf={new Date().toISOString()}
         business={business}
         ownerProfile={ownerProfile}
-        passwordAuthenticatedSession={passwordAuthenticatedSession}
+        selfServiceDeletionEnabled={selfServiceDeletionEnabled}
         subscription={subscription}
         subscriptionPlans={subscriptionPlans}
         subscriptionPaymentConfig={subscriptionPaymentConfig}

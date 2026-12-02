@@ -29,7 +29,7 @@ type Props = {
   billingAsOf: string
   business: BusinessSettingsRow
   ownerProfile: UserProfileRow
-  passwordAuthenticatedSession: boolean
+  selfServiceDeletionEnabled: boolean
   subscription: SubscriptionRow | null
   subscriptionPlans: SubscriptionPlanOption[]
   subscriptionPaymentRequests: SubscriptionPaymentRequestRow[]
@@ -1282,10 +1282,10 @@ function AppearanceSection({ userId }: { userId: string }) {
   )
 }
 
-function DangerZoneSection({ ownerProfile, business, passwordAuthenticatedSession, subscriptionPaymentConfig }: {
+function DangerZoneSection({ ownerProfile, business, selfServiceDeletionEnabled, subscriptionPaymentConfig }: {
   ownerProfile: UserProfileRow
   business: BusinessSettingsRow
-  passwordAuthenticatedSession: boolean
+  selfServiceDeletionEnabled: boolean
   subscriptionPaymentConfig: PlatformSubscriptionPaymentConfig
 }) {
   return (
@@ -1301,7 +1301,7 @@ function DangerZoneSection({ ownerProfile, business, passwordAuthenticatedSessio
       <OwnerAccountDeletion
         owner={ownerProfile}
         businessName={business.name}
-        selfServiceEnabled={passwordAuthenticatedSession}
+        selfServiceEnabled={selfServiceDeletionEnabled}
         supportEmail={subscriptionPaymentConfig.support_email}
         supportPhone={subscriptionPaymentConfig.support_phone}
         supportWebsite={subscriptionPaymentConfig.support_website}
@@ -1313,7 +1313,7 @@ function DangerZoneSection({ ownerProfile, business, passwordAuthenticatedSessio
 /**
  * Owner settings dashboard client component.
  */
-export default function SettingsPageClient({ billingAsOf, business, ownerProfile, passwordAuthenticatedSession, subscription, subscriptionPlans, subscriptionPaymentRequests, subscriptionPaymentConfig, loginReviews }: Props) {
+export default function SettingsPageClient({ billingAsOf, business, ownerProfile, selfServiceDeletionEnabled, subscription, subscriptionPlans, subscriptionPaymentRequests, subscriptionPaymentConfig, loginReviews }: Props) {
   return (
     <div className="flex flex-col gap-6" data-currency={business.currency}>
       {/* Page header */}
@@ -1341,7 +1341,7 @@ export default function SettingsPageClient({ billingAsOf, business, ownerProfile
       <DangerZoneSection
         ownerProfile={ownerProfile}
         business={business}
-        passwordAuthenticatedSession={passwordAuthenticatedSession}
+        selfServiceDeletionEnabled={selfServiceDeletionEnabled}
         subscriptionPaymentConfig={subscriptionPaymentConfig}
       />
     </div>
