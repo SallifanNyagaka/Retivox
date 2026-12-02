@@ -10,10 +10,14 @@ type LifecycleRpcResult = {
   auth_user_ids?: string[]
 }
 
-// Keep destructive flows dark until the production migration and Auth API
-// verification are completed. The UI and API use the same server-side gate.
+// Keep this dark on local and preview deployments. Production can be disabled
+// explicitly with RETIVOX_ACCOUNT_LIFECYCLE_ENABLED=false; after the production
+// migration and password/Auth verification, main production deployments enable
+// the verified flow even when the optional override is not configured.
 export const accountLifecycleEnabled =
-  process.env.RETIVOX_ACCOUNT_LIFECYCLE_ENABLED === 'true'
+  process.env.RETIVOX_ACCOUNT_LIFECYCLE_ENABLED === 'true' ||
+  (process.env.VERCEL_ENV === 'production' &&
+    process.env.RETIVOX_ACCOUNT_LIFECYCLE_ENABLED !== 'false')
 
 export type AccountLifecycleResult = {
   operationId: string
