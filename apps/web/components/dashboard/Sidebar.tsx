@@ -133,6 +133,10 @@ function AlertIcon() {
   )
 }
 
+function SupportIcon() {
+  return <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.2 9a2.9 2.9 0 015.6 1c0 2-2.8 2.6-2.8 4.5M12 18h.01" /></svg>
+}
+
 function SettingsIcon() {
   return (
     <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -194,6 +198,7 @@ const ownerNav: { section: string; items: NavItem[] }[] = [
       { label: 'Audit log', href: '/dashboard/owner/audit', icon: <ShieldIcon /> },
       { label: 'Settings', href: '/dashboard/owner/settings', icon: <SettingsIcon /> },
       { label: 'Payment setup', href: '/dashboard/owner/settings/payments', icon: <ReceiptIcon /> },
+      { label: 'Help & Support', href: '/dashboard/support', icon: <SupportIcon /> },
     ],
   },
 ]
@@ -233,6 +238,8 @@ const adminNav: { section: string; items: NavItem[] }[] = [
     section: 'System',
     items: [
       { label: 'Settings', href: '/dashboard/admin/settings', icon: <SettingsIcon /> },
+      { label: 'Assisted M-Pesa setup', href: '/dashboard/admin/settings/payments', icon: <ReceiptIcon /> },
+      { label: 'Help & Support', href: '/dashboard/support', icon: <SupportIcon /> },
     ],
   },
 ]

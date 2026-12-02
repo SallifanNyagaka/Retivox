@@ -75,6 +75,9 @@ export default async function EmployeeDashboardLayout({ children }: Props) {
             <Link href="/dashboard/employee/notifications" className="btn-outline" style={{ padding: '5px 14px', borderRadius: 8 }}>
               Notifications
             </Link>
+            <Link href="/dashboard/support" className="btn-outline" style={{ padding: '5px 14px', borderRadius: 8 }}>
+              Help &amp; Support
+            </Link>
             <Link href="/dashboard/employee/customers" className="btn-outline" style={{ padding: '5px 14px', borderRadius: 8 }}>
               Customers
             </Link>

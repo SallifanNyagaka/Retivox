@@ -18,6 +18,7 @@ import 'dashboard_data_screen.dart';
 import 'finance_screen.dart';
 import 'pos_screen.dart';
 import 'transfers_screen.dart';
+import 'support_screen.dart';
 import '../widgets/overview_section.dart';
 
 class DashboardShell extends StatefulWidget {
@@ -419,6 +420,11 @@ class _DashboardShellState extends State<DashboardShell> {
                     onSignOut: widget.onSignOut,
                     pendingSales: _pendingSales,
                     onSyncPendingSales: _refreshAndSync,
+                  )
+                : _selectedSection == 'support'
+                ? SupportScreen(
+                    user: widget.user,
+                    repository: widget.dashboardRepository,
                   )
                 : DashboardDataScreen(
                     user: widget.user,
@@ -1774,6 +1780,7 @@ const _ownerGroups = <_NavGroup>[
   _NavGroup('System', [
     _NavItem(id: 'audit', label: 'Audit log', icon: Icons.security_outlined),
     _NavItem(id: 'settings', label: 'Settings', icon: Icons.settings_outlined),
+    _NavItem(id: 'support', label: 'Help & Support', icon: Icons.support_agent_outlined),
   ]),
 ];
 
@@ -1824,6 +1831,7 @@ const _adminGroups = <_NavGroup>[
   ]),
   _NavGroup('System', [
     _NavItem(id: 'settings', label: 'Settings', icon: Icons.settings_outlined),
+    _NavItem(id: 'support', label: 'Help & Support', icon: Icons.support_agent_outlined),
   ]),
 ];
 
@@ -1854,5 +1862,6 @@ const _employeeGroups = <_NavGroup>[
       icon: Icons.warning_amber_outlined,
     ),
     _NavItem(id: 'settings', label: 'Settings', icon: Icons.settings_outlined),
+    _NavItem(id: 'support', label: 'Help & Support', icon: Icons.support_agent_outlined),
   ]),
 ];

@@ -179,7 +179,7 @@ export default async function PlatformPaymentsPage() {
           </div>
         )}
       </Card>
-      <BusinessBillingPortfolio rows={billingRows} loadError={Boolean(businessResponse.error || subscriptionResponse.error || billingPaymentResponse.error)} />
+      <div id="subscriptions"><BusinessBillingPortfolio rows={billingRows} loadError={Boolean(businessResponse.error || subscriptionResponse.error || billingPaymentResponse.error)} /></div>
       <Card padding="md">
         <CardHeader title="Retivox subscription payment options and support" action={<Badge variant={subscriptionPaymentConfigResponse.error ? 'danger' : 'success'}>{subscriptionPaymentConfigResponse.error ? 'Configuration unavailable' : 'Platform managed'}</Badge>} />
         {subscriptionPaymentConfigResponse.error
@@ -226,7 +226,7 @@ export default async function PlatformPaymentsPage() {
         {pesapalResponse.error && <p role="alert" style={{ color: 'var(--color-danger)', fontSize: 12 }}>Unable to load Pesapal setup status.</p>}
       </Card>
 
-      <SubscriptionRefundManagement refunds={refundRows ?? []} refundError={Boolean(refundError)} payments={verifiedRows ?? []} paymentError={Boolean(verifiedError)} />
+      <div id="revenue"><SubscriptionRefundManagement refunds={refundRows ?? []} refundError={Boolean(refundError)} payments={verifiedRows ?? []} paymentError={Boolean(verifiedError)} /></div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.25fr_0.75fr]">
         <Card padding="md">

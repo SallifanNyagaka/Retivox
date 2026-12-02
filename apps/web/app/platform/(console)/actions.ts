@@ -460,6 +460,97 @@ export async function savePlatformSubscriptionPaymentConfig(formData: FormData):
   return { success: true }
 }
 
+const publicSupportContactSchema = z.object({
+  support_phone: z.string().trim().max(32).regex(/^$|^\+?[0-9 ()-]{7,32}$/),
+  support_email: z.string().trim().max(254).email().or(z.literal('')),
+  support_whatsapp: z.string().trim().max(32).regex(/^$|^\+?[0-9 ()-]{7,32}$/),
+  support_website: z.string().trim().max(500).refine((value) => {
+    if (!value) return true
+    try { return ['https:', 'http:'].includes(new URL(value).protocol) } catch { return false }
+  }, 'Enter a valid http or https support website.'),
+  support_phone_enabled: z.boolean(),
+  support_email_enabled: z.boolean(),
+  support_whatsapp_enabled: z.boolean(),
+  support_website_enabled: z.boolean(),
+  support_hours: z.string().trim().max(120),
+  support_availability_message: z.string().trim().max(300),
+  support_address: z.string().trim().max(240),
+  support_address_enabled: z.boolean(),
+  support_instructions: z.string().trim().max(1000),
+})
+
+export async function savePublicSupportContactSettings(formData: FormData): Promise<{ success: boolean; error?: string }> {
+  const user = await requireDeveloper()
+  const parsed = publicSupportContactSchema.safeParse({
+    support_phone: getString(formData, 'support_phone'),
+    support_email: getString(formData, 'support_email'),
+    support_whatsapp: getString(formData, 'support_whatsapp'),
+    support_website: getString(formData, 'support_website'),
+    support_phone_enabled: formData.get('support_phone_enabled') === 'on',
+    support_email_enabled: formData.get('support_email_enabled') === 'on',
+    support_whatsapp_enabled: formData.get('support_whatsapp_enabled') === 'on',
+    support_website_enabled: formData.get('support_website_enabled') === 'on',
+    support_hours: getString(formData, 'support_hours'),
+    support_availability_message: getString(formData, 'support_availability_message'),
+    support_address: getString(formData, 'support_address'),
+    support_address_enabled: formData.get('support_address_enabled') === 'on',
+    support_instructions: getString(formData, 'support_instructions'),
+  })
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? 'Check the public contact details.' }
+  const value = parsed.data
+  if ((value.support_phone_enabled && !value.support_phone) ||
+      (value.support_email_enabled && !value.support_email) ||
+      (value.support_whatsapp_enabled && !value.support_whatsapp) ||
+      (value.support_website_enabled && !value.support_website) ||
+      (value.support_address_enabled && !value.support_address)) {
+    return { success: false, error: 'A contact channel cannot be enabled until its value is filled in.' }
+  }
+  if (value.support_email && !z.string().email().safeParse(value.support_email).success) {
+    return { success: false, error: 'Enter a valid public support email.' }
+  }
+  for (const [label, raw] of [['support_website', value.support_website]] as const) {
+    if (!raw) continue
+    let website: URL
+    try { website = new URL(raw) } catch { return { success: false, error: 'Enter a valid support website URL.' } }
+    if (!['https:', 'http:'].includes(website.protocol) || website.username || website.password) {
+      return { success: false, error: 'The support website must use a valid HTTP or HTTPS URL.' }
+    }
+    value[label] = website.toString()
+  }
+
+  const client = createServiceRoleClient()
+  const { error } = await client.from('platform_subscription_payment_config').upsert({
+    id: true,
+    ...value,
+    updated_by: user.id,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: 'id' })
+  if (error) {
+    logger.error('Public support contact settings save failed', { error })
+    return { success: false, error: 'Unable to save public support contacts.' }
+  }
+  const { error: auditError } = await client.from('platform_audit_logs').insert({
+    platform_user_id: user.id,
+    entity_type: 'public_support_contact_settings',
+    entity_id: null,
+    action: 'updated',
+    new_value: {
+      enabled_channels: [
+        value.support_phone_enabled && 'phone', value.support_email_enabled && 'email',
+        value.support_whatsapp_enabled && 'whatsapp', value.support_website_enabled && 'website',
+        value.support_address_enabled && 'address',
+      ].filter(Boolean),
+      support_hours_configured: Boolean(value.support_hours),
+    },
+  })
+  if (auditError) logger.error('Public support contact audit insert failed', { error: auditError })
+  revalidatePath('/platform/settings')
+  revalidatePath('/platform/payments')
+  revalidatePath('/dashboard/owner/settings')
+  revalidatePath('/dashboard/support')
+  return { success: true }
+}
+
 export async function recheckPlatformPesapalSubscription(formData: FormData): Promise<void> {
   const user = await requireDeveloper()
   const paymentRequestId = getString(formData, 'paymentRequestId')
@@ -730,11 +821,12 @@ export async function reviewIntegrationSetupRequest(formData: FormData): Promise
   const requestId = getString(formData, 'requestId')
   const status = getString(formData, 'status')
   const notes = getString(formData, 'adminNotes').slice(0, 2000)
+  const customerUpdate = getString(formData, 'customerUpdate').slice(0, 2000)
   const fee = getNumber(formData, 'quotedFee')
   const paymentStatus = getString(formData, 'setupPaymentStatus')
   const paymentReference = getString(formData, 'setupPaymentReference').slice(0, 120)
   const effectivePaymentStatus = fee === 0 && paymentStatus === 'unpaid' ? 'waived' : paymentStatus
-  if (!/^[0-9a-f-]{36}$/i.test(requestId) || !['quoted','awaiting_payment','in_progress','completed','cancelled'].includes(status) || fee < 0
+  if (!/^[0-9a-f-]{36}$/i.test(requestId) || !['requested','quoted','awaiting_information','awaiting_payment','in_progress','verification','completed','rejected','cancelled'].includes(status) || fee < 0
       || !['unpaid','pending','paid','waived','refunded'].includes(effectivePaymentStatus)
       || (effectivePaymentStatus === 'paid' && paymentReference.length < 3)) {
     throw new Error('Invalid integration setup update')
@@ -748,7 +840,7 @@ export async function reviewIntegrationSetupRequest(formData: FormData): Promise
     throw new Error('Record setup payment or waive the fee before completing this request.')
   }
   const { error } = await serviceClient.from('integration_setup_requests').update({
-    status, admin_notes: notes, quoted_fee: fee, setup_payment_status: effectivePaymentStatus,
+    status, admin_notes: notes, customer_update: customerUpdate, quoted_fee: fee, setup_payment_status: effectivePaymentStatus,
     setup_payment_reference: paymentReference || null, assigned_to: user.id,
     completed_at: status === 'completed' ? new Date().toISOString() : null,
     updated_at: new Date().toISOString(),
@@ -757,11 +849,38 @@ export async function reviewIntegrationSetupRequest(formData: FormData): Promise
   const { error: auditError } = await serviceClient.from('platform_audit_logs').insert({
     platform_user_id: user.id, entity_type: 'integration_setup_request', entity_id: requestId,
     action: 'updated', old_value: current,
-    new_value: { status, quoted_fee: fee, setup_payment_status: effectivePaymentStatus, setup_payment_reference: paymentReference || null, admin_notes: notes },
+    new_value: { status, quoted_fee: fee, setup_payment_status: effectivePaymentStatus, setup_payment_reference: paymentReference || null, customer_update: Boolean(customerUpdate), admin_notes_updated: Boolean(notes) },
   })
   if (auditError) throw new Error('Request updated, but its audit entry could not be recorded.')
   revalidatePath('/platform/integrations')
   revalidatePath('/dashboard/owner/settings/payments')
+}
+
+export async function reviewCustomerSupportTicket(formData: FormData): Promise<void> {
+  const user = await requirePlatformUser()
+  const ticketId = getString(formData, 'ticketId')
+  const status = getString(formData, 'status')
+  const priority = getString(formData, 'priority')
+  const reply = getString(formData, 'reply').slice(0, 10000)
+  const internalNote = getString(formData, 'internalNote').slice(0, 10000)
+  const assignedTo = getString(formData, 'assignedTo') || null
+  if (!z.string().uuid().safeParse(ticketId).success || !['open','in_progress','awaiting_customer','resolved','closed'].includes(status)
+    || !['low','normal','high','urgent'].includes(priority)) throw new Error('Choose a valid support status and priority.')
+  const serviceClient = createServiceRoleClient()
+  const { data: current, error: lookupError } = await serviceClient.from('customer_support_tickets')
+    .select('id,business_id,requester_id,subject,status,priority,assigned_to').eq('id', ticketId).maybeSingle()
+  if (lookupError || !current) throw new Error('Support request could not be found.')
+  if (assignedTo) {
+    const { data: assignee, error } = await serviceClient.from('platform_users').select('id').eq('id', assignedTo).eq('is_active', true).maybeSingle()
+    if (error || !assignee) throw new Error('Choose an active platform operator.')
+  }
+  const { error: updateError } = await serviceClient.rpc('platform_update_customer_support_ticket', {
+    p_actor_id: user.id, p_ticket_id: ticketId, p_status: status, p_priority: priority,
+    p_assigned_to: assignedTo, p_reply: reply, p_internal_note: internalNote,
+  })
+  if (updateError) throw new Error('Support request could not be updated. Apply migration 141 if needed, then retry.')
+  revalidatePath('/platform/support')
+  revalidatePath('/dashboard/support')
 }
 
 export async function setBusinessIntegrationSetupFeeOverride(formData: FormData): Promise<void> {

@@ -39,16 +39,17 @@ export default async function OwnerPaymentSettingsPage() {
   if (!profile.business_id) throw new Error('Owner profile is missing its business.')
   const serviceClient = createServiceRoleClient()
   const sessionClient = await createClient()
-  const [{ data, error }, setupConfig, setupRequests, pesapalIpnResponse, requestHeaders, manualPaymentMethods] = await Promise.all([
+  const [{ data, error }, setupConfig, setupRequests, pesapalIpnResponse, requestHeaders, manualPaymentMethods, setupBranches] = await Promise.all([
     serviceClient.rpc('owner_my_payment_provider_settings_v2', {
       p_business_id: profile.business_id,
       p_actor_id: profile.id,
     }),
     serviceClient.from('platform_integration_setup_config').select('default_setup_fee,currency').eq('id', true).maybeSingle(),
-    serviceClient.from('integration_setup_requests').select('id,provider,status,quoted_fee,currency,setup_payment_status,setup_payment_reference,request_notes,admin_notes,created_at').eq('business_id', profile.business_id).order('created_at', { ascending: false }).limit(10),
+    serviceClient.from('integration_setup_requests').select('id,provider,status,quoted_fee,currency,setup_payment_status,setup_payment_reference,request_notes,customer_update,created_at,merchant_account_type,merchant_shortcode,merchant_number,contact_name,contact_phone').eq('business_id', profile.business_id).eq('requested_by', profile.id).order('created_at', { ascending: false }).limit(10),
     serviceClient.from('business_payment_provider_settings').select('pesapal_ipn_id').eq('business_id', profile.business_id).eq('provider', 'pesapal').maybeSingle(),
     headers(),
     serviceClient.from('business_payment_methods').select('id,method_code,account_type,display_name,merchant_number,account_reference,instructions,is_active,is_default,configuration_version,updated_at').eq('business_id', profile.business_id).order('is_default', { ascending: false }).order('updated_at', { ascending: false }),
+    serviceClient.from('branches').select('id,name').eq('business_id', profile.business_id).order('name'),
   ])
   const [darajaAllowed, pesapalAllowed, cardAllowed, bankTransferAllowed] = await Promise.all([
     isBusinessPaymentMethodEnabled(sessionClient, profile.business_id, 'mpesa_stk'),
@@ -111,13 +112,19 @@ export default async function OwnerPaymentSettingsPage() {
       {anyProviderAllowed ? <Card padding="md">
         <CardHeader title="Request assisted integration setup" />
         <p style={{ margin: '0 0 14px', color: 'var(--color-text-muted)', fontSize: 13 }}>
-          Self-service setup remains free. Assisted configuration is quoted at {new Intl.NumberFormat(undefined, { style: 'currency', currency: setupConfig.data?.currency ?? 'KES' }).format(Number(setupConfig.data?.default_setup_fee ?? 0))} by default. This fee is separate from customer payments and carries no transaction commission.
+          Assisted setup is quoted at {new Intl.NumberFormat(undefined, { style: 'currency', currency: setupConfig.data?.currency ?? 'KES' }).format(Number(setupConfig.data?.default_setup_fee ?? 0))} by default; eligible existing discounts are applied by the platform. The team reviews your details, confirms the final fee and payment, then configures and verifies the provider. Never submit PINs, passwords, passkeys or API secrets.
         </p>
-        <form action={requestAssistedIntegrationSetup} className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[1fr_1fr_2fr_auto] xl:items-end">
+        <form action={requestAssistedIntegrationSetup} className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           <label style={labelStyle}>Provider<select name="setupProvider" required style={inputStyle}>{darajaAllowed ? <option value="daraja">M-Pesa Daraja</option> : null}{pesapalAllowed ? <option value="pesapal">Pesapal</option> : null}{cardAllowed ? <option value="card_gateway">Card gateway</option> : null}{bankTransferAllowed ? <option value="bank_transfer">Bank transfer</option> : null}</select></label>
-          <label style={labelStyle}>Setup promotion code<input name="promotionCode" maxLength={40} placeholder="Optional" style={inputStyle} /></label>
-          <label style={labelStyle}>What help do you need?<textarea name="requestNotes" rows={2} maxLength={2000} placeholder="Tell the team about your merchant account and setup needs. Do not include passwords or secret keys." style={{ ...inputStyle, height: 'auto', padding: 10 }} /></label>
-          <button type="submit" className="btn-primary" style={{ borderRadius: 9, padding: '10px 15px' }}>Request setup</button>
+          <label style={labelStyle}>M-Pesa account type<select name="merchantAccountType" style={inputStyle}><option value="">Not specified</option><option value="buy_goods">Buy Goods Till</option><option value="paybill">PayBill</option></select></label>
+          <label style={labelStyle}>API/store shortcode<input name="merchantShortcode" inputMode="numeric" maxLength={20} placeholder="If supplied by Safaricom" style={inputStyle} /></label>
+          <label style={labelStyle}>Customer-facing Till or PayBill number<input name="merchantNumber" inputMode="numeric" maxLength={20} placeholder="Merchant number" style={inputStyle} /></label>
+          <label style={labelStyle}>Contact person<input name="contactName" maxLength={100} defaultValue={profile.name ?? ''} style={inputStyle} /></label>
+          <label style={labelStyle}>Contact phone<input name="contactPhone" type="tel" maxLength={32} placeholder="+254…" style={inputStyle} /></label>
+          <label style={labelStyle}>Branch scope<select name="branchId" style={inputStyle}><option value="">Business wide</option>{(setupBranches.data ?? []).map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>
+          <label className="xl:col-span-2" style={labelStyle}>Additional setup details<textarea name="requestNotes" rows={2} maxLength={2000} placeholder="Describe setup needs only. Do not include passwords or secret keys." style={{ ...inputStyle, height: 'auto', padding: 10 }} /></label>
+          <input type="hidden" name="promotionCode" value="" />
+          <button type="submit" className="btn-primary h-fit self-end rounded-lg px-4 py-2.5">Request setup</button>
         </form>
         <p style={{ margin: '10px 0 0', color: 'var(--color-text-muted)', fontSize: 12 }}>Eligible setup discounts from a verified subscription purchase are applied automatically. Do not include provider secrets in notes.</p>
       </Card> : null}
@@ -125,7 +132,7 @@ export default async function OwnerPaymentSettingsPage() {
         <CardHeader title="Your setup requests" />
         <div className="flex flex-col gap-3">
           {(setupRequests.data ?? []).map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3" style={{ borderBottom: '1px solid var(--color-border)', padding: '8px 0' }}>
-            <div><strong style={{ textTransform: 'capitalize' }}>{item.provider.replaceAll('_',' ')}</strong><p style={{ margin: '4px 0 0', color: 'var(--color-text-muted)', fontSize: 12 }}>{item.request_notes || 'No details supplied'}{item.admin_notes ? ` · Team: ${item.admin_notes}` : ''}{item.setup_payment_reference ? ` · Payment reference: ${item.setup_payment_reference}` : ''}</p></div>
+            <div><strong style={{ textTransform: 'capitalize' }}>{item.provider.replaceAll('_',' ')}</strong><p style={{ margin: '4px 0 0', color: 'var(--color-text-muted)', fontSize: 12 }}>{item.customer_update || 'The Retivox team will post customer-facing updates here.'}{item.setup_payment_reference ? ` · Payment reference: ${item.setup_payment_reference}` : ''}</p><p style={{ margin: '4px 0 0', color: 'var(--color-text-muted)', fontSize: 11 }}>Merchant details: {item.merchant_account_type?.replaceAll('_',' ') ?? 'not specified'}{item.merchant_shortcode ? ` · API shortcode ${item.merchant_shortcode}` : ''}{item.merchant_number ? ` · Till/PayBill ${item.merchant_number}` : ''}{item.contact_name ? ` · ${item.contact_name}` : ''}{item.contact_phone ? ` · ${item.contact_phone}` : ''}</p><p style={{ margin: '4px 0 0', color: 'var(--color-text-muted)', fontSize: 12 }}>{item.request_notes}</p></div>
             <div className="flex flex-wrap items-center gap-2"><span>{new Intl.NumberFormat(undefined, { style: 'currency', currency: item.currency }).format(Number(item.quoted_fee))}</span><Badge variant={item.status === 'completed' ? 'success' : item.status === 'cancelled' ? 'danger' : 'warning'}>{item.status.replaceAll('_',' ')}</Badge><Badge variant={item.setup_payment_status === 'paid' || item.setup_payment_status === 'waived' ? 'success' : item.setup_payment_status === 'refunded' ? 'danger' : 'warning'}>Setup {item.setup_payment_status}</Badge></div>
           </div>)}
           {(setupRequests.data ?? []).length === 0 && <p style={{ margin: 0, color: 'var(--color-text-muted)', fontSize: 13 }}>No setup requests submitted.</p>}

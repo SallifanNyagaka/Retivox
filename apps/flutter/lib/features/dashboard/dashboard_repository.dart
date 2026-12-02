@@ -190,6 +190,46 @@ class DashboardRepository {
       'dashboard:payment-provider-settings';
   static const _businessPaymentInstructionsCacheKey =
       'dashboard:business-payment-instructions';
+  static const _publicSupportContactsCacheKey = 'public:support-contacts:v1';
+
+  Future<Map<String, dynamic>> loadPublicSupportContacts(
+    RetivoxUser user,
+  ) async {
+    final api = webApiClient;
+    if (api != null) {
+      try {
+        final response = await api.getPublic('/api/public/support');
+        final raw = response['data'];
+        if (raw is! Map) {
+          throw const DashboardRepositoryException(
+            'Published support contacts could not be read.',
+          );
+        }
+        final contacts = Map<String, dynamic>.from(raw);
+        contacts['isCached'] = false;
+        await vault.cacheValue(user, _publicSupportContactsCacheKey, contacts);
+        return contacts;
+      } catch (error) {
+        final cached = await vault.readCachedValue<Map<String, dynamic>>(
+          user,
+          _publicSupportContactsCacheKey,
+        );
+        // Support contacts are explicitly public and may remain useful while
+        // the service is unavailable. This cache is account-encrypted and
+        // never contains credentials or tenant records.
+        final canUseCache = error is WebApiException || _isNetworkError(error);
+        if (cached != null && canUseCache) {
+          return {...cached, 'isCached': true};
+        }
+        rethrow;
+      }
+    }
+    final cached = await vault.readCachedValue<Map<String, dynamic>>(
+      user,
+      _publicSupportContactsCacheKey,
+    );
+    return cached == null ? const {'isCached': true} : {...cached, 'isCached': true};
+  }
 
   /// Loads public merchant payment instructions from the authenticated
   /// business-scoped RPC and falls back to the per-account encrypted cache.

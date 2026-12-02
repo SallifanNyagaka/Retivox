@@ -12,6 +12,11 @@ class WebApiClient {
 
   Future<Map<String, dynamic>> get(String path) => _send('GET', path);
 
+  /// Reads endpoints deliberately designed to be public, such as published
+  /// support contacts. Never use this for tenant or platform records.
+  Future<Map<String, dynamic>> getPublic(String path) =>
+      _send('GET', path, requiresSession: false);
+
   Future<Map<String, dynamic>> post(String path, Map<String, Object?> body) =>
       _send('POST', path, body: body);
 
@@ -19,6 +24,7 @@ class WebApiClient {
     String method,
     String path, {
     Map<String, Object?>? body,
+    bool requiresSession = true,
   }) async {
     final base = Uri.tryParse(baseUrl.trim());
     if (base == null ||
@@ -35,7 +41,7 @@ class WebApiClient {
     }
 
     final accessToken = supabase?.auth.currentSession?.accessToken;
-    if (accessToken == null || accessToken.isEmpty) {
+    if (requiresSession && (accessToken == null || accessToken.isEmpty)) {
       throw const WebApiException('Sign in online before continuing.');
     }
 
@@ -47,10 +53,12 @@ class WebApiClient {
           .openUrl(method, endpoint)
           .timeout(const Duration(seconds: 20));
       request.followRedirects = false;
-      request.headers.set(
-        HttpHeaders.authorizationHeader,
-        'Bearer $accessToken',
-      );
+      if (accessToken != null && accessToken.isNotEmpty) {
+        request.headers.set(
+          HttpHeaders.authorizationHeader,
+          'Bearer $accessToken',
+        );
+      }
       if (body != null) {
         request.headers.contentType = ContentType.json;
         request.write(jsonEncode(body));

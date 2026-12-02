@@ -16,6 +16,15 @@ export type PlatformSubscriptionPaymentConfig = {
   support_whatsapp: string | null
   support_website: string | null
   support_message: string
+  support_phone_enabled: boolean
+  support_email_enabled: boolean
+  support_whatsapp_enabled: boolean
+  support_website_enabled: boolean
+  support_hours: string
+  support_availability_message: string
+  support_address: string
+  support_address_enabled: boolean
+  support_instructions: string
 }
 
 export const EMPTY_PLATFORM_SUBSCRIPTION_PAYMENT_CONFIG: PlatformSubscriptionPaymentConfig = {
@@ -25,6 +34,15 @@ export const EMPTY_PLATFORM_SUBSCRIPTION_PAYMENT_CONFIG: PlatformSubscriptionPay
   support_whatsapp: null,
   support_website: null,
   support_message: 'Need help with your subscription payment? Call or message us.',
+  support_phone_enabled: false,
+  support_email_enabled: false,
+  support_whatsapp_enabled: false,
+  support_website_enabled: false,
+  support_hours: '',
+  support_availability_message: '',
+  support_address: '',
+  support_address_enabled: false,
+  support_instructions: '',
 }
 
 export function parsePlatformManualPaymentOptions(value: unknown): PlatformManualPaymentOption[] {
@@ -63,5 +81,14 @@ export function parsePlatformSubscriptionPaymentConfig(value: unknown): Platform
     support_message: typeof row.support_message === 'string'
       ? row.support_message
       : EMPTY_PLATFORM_SUBSCRIPTION_PAYMENT_CONFIG.support_message,
+    support_phone_enabled: row.support_phone_enabled === true,
+    support_email_enabled: row.support_email_enabled === true,
+    support_whatsapp_enabled: row.support_whatsapp_enabled === true,
+    support_website_enabled: row.support_website_enabled === true,
+    support_hours: typeof row.support_hours === 'string' ? row.support_hours : '',
+    support_availability_message: typeof row.support_availability_message === 'string' ? row.support_availability_message : '',
+    support_address: typeof row.support_address === 'string' ? row.support_address : '',
+    support_address_enabled: row.support_address_enabled === true,
+    support_instructions: typeof row.support_instructions === 'string' ? row.support_instructions : '',
   }
 }

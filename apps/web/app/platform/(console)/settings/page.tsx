@@ -3,6 +3,8 @@ import { Card, CardHeader } from '../../../../components/ui/Card'
 import { requirePlatformUser } from '../../../../lib/platform/auth'
 import { createServiceRoleClient } from '../../../../lib/supabase/admin'
 import { updatePlatformRuntimeSettings } from '../actions'
+import PublicSupportContactSettingsForm from './PublicSupportContactSettingsForm'
+import { EMPTY_PLATFORM_SUBSCRIPTION_PAYMENT_CONFIG, parsePlatformSubscriptionPaymentConfig } from '../../../../lib/subscriptions/platformPaymentConfig'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,8 +14,12 @@ export default async function PlatformRuntimeSettingsPage() {
   const user = await requirePlatformUser()
   if (user.role !== 'developer') throw new Error('Only platform developers can manage runtime settings.')
   const serviceClient = createServiceRoleClient()
-  const { data, error } = await serviceClient.rpc('platform_get_runtime_settings')
+  const [{ data, error }, contactResponse] = await Promise.all([
+    serviceClient.rpc('platform_get_runtime_settings'),
+    serviceClient.from('platform_subscription_payment_config').select('*').eq('id', true).maybeSingle(),
+  ])
   const settings = Array.isArray(data) ? (data[0] as RuntimeSettings | undefined) ?? null : null
+  const contacts = parsePlatformSubscriptionPaymentConfig(contactResponse.data ?? EMPTY_PLATFORM_SUBSCRIPTION_PAYMENT_CONFIG)
 
   return (
     <div className="flex flex-col gap-6">
@@ -44,6 +50,10 @@ export default async function PlatformRuntimeSettingsPage() {
             <button type="submit" className="btn-primary" style={{ justifySelf: 'start', borderRadius: 10, padding: '10px 16px' }}>Save application URL</button>
           </form>
         )}
+      </Card>
+      <Card padding="md">
+        <CardHeader title="Public contact and support" />
+        {contactResponse.error ? <p role="alert" style={{ color: 'var(--color-danger)', fontSize: 13 }}>Support contact settings are unavailable. Apply migration 141 before publishing public contacts.</p> : <PublicSupportContactSettingsForm config={{ ...contacts, updated_at: typeof contactResponse.data?.updated_at === 'string' ? contactResponse.data.updated_at : null }} />}
       </Card>
     </div>
   )

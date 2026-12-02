@@ -269,12 +269,36 @@ export async function saveBusinessPaymentMethod(
 }
 
 export async function requestAssistedIntegrationSetup(formData: FormData): Promise<void> {
-  const profile = await requireRole([GlobalRole.Owner])
+  const profile = await requireRole([GlobalRole.Owner, GlobalRole.Admin])
   if (!profile.business_id) throw new Error('Business account is unavailable.')
   const provider = value(formData, 'setupProvider')
   const notes = value(formData, 'requestNotes').slice(0, 2000)
   const promotionCode = value(formData, 'promotionCode').slice(0, 40)
+  const branchId = value(formData, 'branchId') || null
+  const accountType = value(formData, 'merchantAccountType')
+  const merchantShortcode = value(formData, 'merchantShortcode').replace(/\s/g, '')
+  const merchantNumber = value(formData, 'merchantNumber').replace(/\s/g, '')
+  const contactName = value(formData, 'contactName').slice(0, 100)
+  const contactPhone = value(formData, 'contactPhone').slice(0, 32)
   if (!['daraja','pesapal','card_gateway','bank_transfer'].includes(provider)) throw new Error('Select a supported integration.')
+  if ((accountType && !['buy_goods','paybill'].includes(accountType))
+    || (merchantShortcode && !/^\d{4,20}$/.test(merchantShortcode))
+    || (merchantNumber && !/^\d{4,20}$/.test(merchantNumber))
+    || (accountType === 'buy_goods' && merchantNumber && merchantNumber.length < 5)
+    || (contactPhone && !/^\+?[0-9 ()-]{7,32}$/.test(contactPhone))
+    || /\b(pin|passkey|password|consumer secret|consumer key|api secret|otp)\b/i.test(notes)) {
+    throw new Error('Check the merchant details. Never submit passwords, PINs, OTPs, passkeys, or API credentials.')
+  }
+  if (profile.global_role === 'admin' && !branchId) throw new Error('Administrators must select a branch they manage for assisted setup.')
+  if (branchId) {
+    const serviceClient = createServiceRoleClient()
+    const { data: branch, error } = await serviceClient.from('branches').select('id').eq('id', branchId).eq('business_id', profile.business_id).maybeSingle()
+    if (error || !branch) throw new Error('The selected branch is not part of this business.')
+    if (profile.global_role === 'admin') {
+      const { data: assignment } = await serviceClient.from('user_branch_roles').select('id').eq('user_id', profile.id).eq('business_id', profile.business_id).eq('branch_id', branchId).maybeSingle()
+      if (!assignment) throw new Error('Select a branch assigned to your administrator account.')
+    }
+  }
   const entitlementMethod = provider === 'daraja'
     ? 'mpesa_stk'
     : provider === 'pesapal'
@@ -286,10 +310,19 @@ export async function requestAssistedIntegrationSetup(formData: FormData): Promi
     throw new Error(providerNotEntitled(entitlementMethod))
   }
   const supabase = await createClient()
-  const { error } = await supabase.rpc('owner_request_integration_setup', {
+  const safeSummary = [
+    notes,
+    accountType ? `Account type: ${accountType}` : '',
+    merchantShortcode ? `API/store shortcode: ${merchantShortcode}` : '',
+    merchantNumber ? `Customer-facing merchant number: ${merchantNumber}` : '',
+    contactName ? `Contact: ${contactName}` : '',
+    contactPhone ? `Contact phone: ${contactPhone}` : '',
+  ].filter(Boolean).join('\n').slice(0, 2000)
+  const { data, error } = await supabase.rpc('owner_request_integration_setup', {
     p_provider: provider,
-    p_request_notes: notes,
+    p_request_notes: safeSummary,
     p_promotion_code: promotionCode || null,
+    p_branch_id: branchId,
   })
   if (error) {
     if (error.message.includes('owner_request_integration_setup')) {
@@ -297,5 +330,21 @@ export async function requestAssistedIntegrationSetup(formData: FormData): Promi
     }
     throw new Error(error.message)
   }
+  const requestRow = Array.isArray(data) ? data[0] as { request_id?: string } | undefined : data as { request_id?: string } | null
+  const requestId = requestRow?.request_id
+  if (!requestId) throw new Error('The request was created but its tracking number could not be read. Refresh your setup request list before retrying.')
+  const serviceClient = createServiceRoleClient()
+  const { error: detailsError } = await serviceClient.from('integration_setup_requests').update({
+    branch_id: branchId, merchant_account_type: accountType || null,
+    merchant_shortcode: merchantShortcode || null, merchant_number: merchantNumber || null,
+    contact_name: contactName || null, contact_phone: contactPhone || null,
+  }).eq('id', requestId).eq('business_id', profile.business_id).eq('requested_by', profile.id)
+  if (detailsError) throw new Error('Your request was created, but setup details could not be saved. Contact support before submitting it again.')
+  await serviceClient.from('audit_logs').insert({
+    business_id: profile.business_id, actor_id: profile.id, entity_type: 'integration_setup_request',
+    entity_id: requestId, action: 'merchant_details_submitted', old_value: null,
+    new_value: { branch_id: branchId, merchant_account_type: accountType || null, has_shortcode: Boolean(merchantShortcode), has_merchant_number: Boolean(merchantNumber), has_contact: Boolean(contactName || contactPhone) },
+  })
   revalidatePath('/dashboard/owner/settings/payments')
+  revalidatePath('/dashboard/support')
 }
