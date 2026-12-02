@@ -112,7 +112,9 @@ async function runLifecycleOperation(input: {
     }
   } finally {
     if (verifierToken) {
-      await service.auth.admin.signOut(verifierToken).catch(() => undefined)
+      // The default admin scope is global; keep the actor's existing sessions
+      // intact and revoke only this short-lived reauthentication session.
+      await service.auth.admin.signOut(verifierToken, 'local').catch(() => undefined)
     }
     await verifier.auth.signOut({ scope: 'local' }).catch(() => undefined)
   }
