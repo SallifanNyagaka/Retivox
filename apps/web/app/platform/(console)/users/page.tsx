@@ -13,11 +13,37 @@ export default async function PlatformUsersPage({ searchParams }: { searchParams
   const page = Math.max(1, Number.parseInt(params.page ?? '1', 10) || 1)
   const search = (params.search ?? '').trim().replace(/[%,_(),]/g, ' ').slice(0, 100)
   const role = ['owner','admin','employee'].includes(params.role ?? '') ? params.role : ''
-  let query = db.from('users').select('id,business_id,name,email,phone,global_role,is_active,last_login_at,created_at,businesses(name)', { count: 'exact' }).order('created_at', { ascending: false })
-  if (role) query = query.eq('global_role', role)
-  if (search) query = query.or(`name.ilike.%${search}%,email.ilike.%${search}%,phone.ilike.%${search}%`)
-  const response = await query.range((page - 1) * pageSize, page * pageSize - 1)
-  if (response.error) throw new Error('Platform user records could not be loaded.')
+  const loadUsers = () => {
+    let query = db.from('users').select('id,business_id,name,email,phone,global_role,is_active,last_login_at,created_at,businesses(name)', { count: 'exact' }).order('created_at', { ascending: false })
+    if (role) query = query.eq('global_role', role)
+    if (search) query = query.or(`name.ilike.%${search}%,email.ilike.%${search}%,phone.ilike.%${search}%`)
+    return query.range((page - 1) * pageSize, page * pageSize - 1)
+  }
+
+  let response = await loadUsers()
+  // Supabase's REST gateway can occasionally return transient server errors.
+  // Retry only those errors; permission and query errors should remain visible.
+  if (response.error && (response.status === 0 || response.status >= 500)) {
+    response = await loadUsers()
+  }
+  if (response.error) {
+    console.error('[platform/users] User query failed', {
+      code: response.error.code,
+      status: response.status,
+    })
+    return <div className="flex flex-col gap-5">
+      <header><h1 className="m-0 text-2xl font-bold" style={{ color: 'var(--color-text-primary)' }}>Users</h1><p className="mb-0 mt-1 text-sm" style={{ color: 'var(--color-text-muted)' }}>Find owner, administrator and employee accounts across registered businesses.</p></header>
+      <Card padding="md"><CardHeader title="Users could not be loaded" />
+        <p className="mt-0 text-sm" style={{ color: 'var(--color-text-muted)' }}>The user directory is temporarily unavailable. Your filters are preserved; try again in a moment.</p>
+        <form method="get" className="flex flex-wrap items-center gap-2">
+          {params.search ? <input type="hidden" name="search" value={params.search} /> : null}
+          {role ? <input type="hidden" name="role" value={role} /> : null}
+          {page > 1 ? <input type="hidden" name="page" value={String(page)} /> : null}
+          <PlatformSubmitButton pendingText="Retrying…" className="btn-outline rounded-md px-4 py-2 text-sm">Try again</PlatformSubmitButton>
+        </form>
+      </Card>
+    </div>
+  }
   const rows = response.data ?? []
   const total = response.count ?? 0
   return <div className="flex flex-col gap-5">
