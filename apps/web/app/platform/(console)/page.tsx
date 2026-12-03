@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { Archive, Building2, CreditCard, LifeBuoy, Moon, ShieldAlert, Tags, Wrench } from 'lucide-react'
-import { Badge } from '../../../components/ui/Badge'
+import { PlatformBadge as Badge, formatPlatformLabel } from '../../../components/platform/PlatformBadge'
 import { Card, CardHeader } from '../../../components/ui/Card'
 import { createServiceRoleClient } from '../../../lib/supabase/admin'
 import { PlatformSubmitButton } from './PlatformSubmitButton'
@@ -97,11 +97,11 @@ export default async function PlatformOverviewPage({ searchParams }: { searchPar
       {metric('Active paid plans', activePaid.count ?? '—', '/platform/payments?view=subscriptions&status=active')}
       {metric('Businesses on trial', trials.count ?? '—', '/platform/payments?view=subscriptions&status=trial')}
       {metric('Expired subscriptions', expired.count ?? '—', '/platform/payments?view=subscriptions&status=expired')}
-      {metric('Renewals due in 14 days', expiring.count ?? '—', '/platform/payments#subscriptions')}
-      {metric('Payments awaiting review', pendingPaymentsCount.count ?? '—', '/platform/payments')}
+      {metric('Renewals due in 14 days', expiring.count ?? '—', '/platform/payments?view=subscriptions')}
+      {metric('Payments awaiting review', pendingPaymentsCount.count ?? '—', '/platform/payments?view=review')}
       {metric('Open service requests', serviceQueue.count ?? '—', '/platform/integrations')}
       {metric('Unresolved support', supportQueue.count ?? '—', '/platform/support?status=open')}
-      {metric('Failed subscription payments', failedPayments.count ?? '—', '/platform/payments?view=payments&status=failed')}
+      {metric('Failed subscription payments', failedPayments.count ?? '—', '/platform/payments?view=transactions&status=failed')}
       {metric('Account cleanup needing action', cleanupFailures.count ?? '—', '/platform/account-history?status=cleanup_failed')}
       {metric('Failed sign-ins in period', failedLogins.count ?? '—', '/platform/login-attempts')}
       {metric('MRR', subscriptions.error || activeSubscriptionRows.length >= 5000 ? 'Unavailable' : Array.from(mrrByCurrency, ([currency, amount]) => money(amount, currency)).join(' · ') || money(0, 'KES'), '/platform/payments?view=subscriptions', 'Annual plans normalized over 12 months; lifetime excluded')}
@@ -116,9 +116,9 @@ export default async function PlatformOverviewPage({ searchParams }: { searchPar
         <div className="flex flex-col divide-y" style={{ borderColor: 'var(--color-border)' }}>
           <ActionItem href="/platform/integrations" icon={<Wrench size={17} />} title="Assisted setup requests" value={serviceQueue.count ?? 0} />
           <ActionItem href="/platform/support?status=open" icon={<LifeBuoy size={17} />} title="Unresolved customer support" value={supportQueue.count ?? 0} />
-          <ActionItem href="/platform/payments#subscriptions" icon={<CreditCard size={17} />} title="Renewals approaching" value={expiring.count ?? 0} />
-          <ActionItem href="/platform/payments" icon={<CreditCard size={17} />} title="Payments awaiting review" value={pendingPaymentsCount.count ?? 0} />
-          <ActionItem href="/platform/payments?view=payments&status=failed" icon={<ShieldAlert size={17} />} title="Failed subscription payments" value={failedPayments.count ?? 0} />
+          <ActionItem href="/platform/payments?view=subscriptions" icon={<CreditCard size={17} />} title="Renewals approaching" value={expiring.count ?? 0} />
+          <ActionItem href="/platform/payments?view=review" icon={<CreditCard size={17} />} title="Payments awaiting review" value={pendingPaymentsCount.count ?? 0} />
+          <ActionItem href="/platform/payments?view=transactions&status=failed" icon={<ShieldAlert size={17} />} title="Failed subscription payments" value={failedPayments.count ?? 0} />
           <ActionItem href="/platform/account-history?status=cleanup_failed" icon={<Archive size={17} />} title="Account cleanup retries" value={cleanupFailures.count ?? 0} />
         </div>
       </Card>
@@ -128,8 +128,8 @@ export default async function PlatformOverviewPage({ searchParams }: { searchPar
       <Card padding="md"><CardHeader title="Recent businesses" action={<Link href="/platform/businesses" className="btn-outline rounded-md px-3 py-1.5 text-xs">View all</Link>} />
         <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-left text-sm"><thead><tr className="text-[11px] uppercase" style={{ color: 'var(--color-text-muted)' }}><th className="py-2">Business</th><th className="py-2">Status</th><th className="py-2">Registered</th></tr></thead><tbody>{recentBusinessRows.map((business) => <tr key={business.id} className="border-t"><td className="border-t py-3 font-semibold" style={{ borderColor: 'var(--color-border)' }}>{business.name}</td><td className="border-t py-3" style={{ borderColor: 'var(--color-border)' }}><Badge variant={business.subscription_status === 'active' ? 'success' : 'warning'}>{business.subscription_status}</Badge></td><td className="border-t py-3 text-xs" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-muted)' }}>{new Date(business.created_at).toLocaleDateString()}</td></tr>)}</tbody></table></div>
       </Card>
-      <Card padding="md"><CardHeader title="Recent subscription payments" action={<Link href="/platform/payments?view=payments" className="btn-outline rounded-md px-3 py-1.5 text-xs">Payment ledger</Link>} />
-        <div className="flex flex-col gap-2">{paymentRowsRecent.map((payment) => { const business = Array.isArray(payment.businesses) ? payment.businesses[0] : payment.businesses; return <div key={payment.id} className="flex items-center justify-between gap-3 rounded-lg border p-3" style={{ borderColor: 'var(--color-border)' }}><div className="min-w-0"><p className="m-0 truncate text-sm font-semibold">{business?.name ?? 'Business record'}</p><p className="m-0 mt-1 text-xs" style={{ color: 'var(--color-text-muted)' }}>{payment.reference_code} · {payment.payment_method}</p></div><div className="shrink-0 text-right"><p className="m-0 text-sm font-bold">{money(Number(payment.amount), payment.currency)}</p><Badge variant={payment.status === 'verified' ? 'success' : payment.status === 'rejected' ? 'danger' : 'warning'}>{payment.status}</Badge></div></div> })}{paymentRowsRecent.length === 0 ? <p className="m-0 text-sm" style={{ color: 'var(--color-text-muted)' }}>No subscription payment requests yet.</p> : null}</div>
+      <Card padding="md"><CardHeader title="Recent subscription payments" action={<Link href="/platform/payments?view=transactions" className="btn-outline rounded-md px-3 py-1.5 text-xs">Payment ledger</Link>} />
+        <div className="flex flex-col gap-2">{paymentRowsRecent.map((payment) => { const business = Array.isArray(payment.businesses) ? payment.businesses[0] : payment.businesses; return <div key={payment.id} className="flex items-center justify-between gap-3 rounded-lg border p-3" style={{ borderColor: 'var(--color-border)' }}><div className="min-w-0"><p className="m-0 truncate text-sm font-semibold">{business?.name ?? 'Business record'}</p><p className="m-0 mt-1 text-xs" style={{ color: 'var(--color-text-muted)' }}>{payment.reference_code} · {formatPlatformLabel(payment.payment_method)}</p></div><div className="shrink-0 text-right"><p className="m-0 text-sm font-bold">{money(Number(payment.amount), payment.currency)}</p><Badge variant={payment.status === 'verified' ? 'success' : payment.status === 'rejected' ? 'danger' : 'warning'}>{payment.status}</Badge></div></div> })}{paymentRowsRecent.length === 0 ? <p className="m-0 text-sm" style={{ color: 'var(--color-text-muted)' }}>No subscription payment requests yet.</p> : null}</div>
       </Card>
     </section>
     <div className="flex flex-wrap gap-2"><QuickAction href="/platform/businesses" label="Businesses" icon={<Building2 size={16} />} /><QuickAction href="/platform/pricing" label="Plans and pricing" icon={<Tags size={16} />} /><QuickAction href="/platform/dormant" label="Dormancy" icon={<Moon size={16} />} /></div>

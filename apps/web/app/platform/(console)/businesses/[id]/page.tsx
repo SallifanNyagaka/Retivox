@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { Badge } from '../../../../../components/ui/Badge'
+import { PlatformBadge as Badge } from '../../../../../components/platform/PlatformBadge'
 import { Card, CardHeader } from '../../../../../components/ui/Card'
 import { createServiceRoleClient } from '../../../../../lib/supabase/admin'
 

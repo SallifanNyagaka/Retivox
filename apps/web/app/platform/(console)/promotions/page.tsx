@@ -1,4 +1,4 @@
-import { Badge } from '../../../../components/ui/Badge'
+import { PlatformBadge as Badge } from '../../../../components/platform/PlatformBadge'
 import { Card, CardHeader } from '../../../../components/ui/Card'
 import { createServiceRoleClient } from '../../../../lib/supabase/admin'
 import { createSubscriptionPromotion, setSubscriptionPromotionActive, updatePlatformOperationalSettings } from '../actions'

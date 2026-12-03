@@ -1,4 +1,4 @@
-import { Badge } from '../../../../components/ui/Badge'
+import { PlatformBadge as Badge, formatPlatformLabel } from '../../../../components/platform/PlatformBadge'
 import { Card, CardHeader } from '../../../../components/ui/Card'
 import { createServiceRoleClient } from '../../../../lib/supabase/admin'
 import { effectiveSubscriptionStatus } from '../../../../lib/subscriptions/status'
@@ -107,7 +107,7 @@ export default async function PlatformBusinessesPage({ searchParams }: { searchP
         <CardHeader title="Registered businesses" action={<span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>{total} matching</span>} />
         <form method="get" className="mb-3 grid gap-2 md:grid-cols-[1fr_180px_180px_auto]">
           <input name="search" defaultValue={params.search} placeholder="Business, owner name or email" aria-label="Search businesses" style={{ minHeight: 38, border: '1px solid var(--color-border)', borderRadius: 8, padding: '0 10px', background: 'var(--color-background)', color: 'var(--color-text-primary)' }} />
-          <select name="status" defaultValue={status} aria-label="Filter by status" style={{ minHeight: 38, border: '1px solid var(--color-border)', borderRadius: 8, padding: '0 10px', background: 'var(--color-background)', color: 'var(--color-text-primary)' }}><option value="">All statuses</option>{['active','trial','past_due','expired','cancelled'].map((value) => <option value={value} key={value}>{value}</option>)}</select>
+          <select name="status" defaultValue={status} aria-label="Filter by status" style={{ minHeight: 38, border: '1px solid var(--color-border)', borderRadius: 8, padding: '0 10px', background: 'var(--color-background)', color: 'var(--color-text-primary)' }}><option value="">All statuses</option>{['active','trial','past_due','expired','cancelled'].map((value) => <option value={value} key={value}>{formatPlatformLabel(value)}</option>)}</select>
           <select name="plan" defaultValue={plan} aria-label="Filter by plan" style={{ minHeight: 38, border: '1px solid var(--color-border)', borderRadius: 8, padding: '0 10px', background: 'var(--color-background)', color: 'var(--color-text-primary)' }}><option value="">All plans</option>{(planRows ?? []).map((row) => <option value={row.plan_key} key={row.plan_key}>{row.name}</option>)}</select>
           <PlatformSubmitButton pendingText="Searching…" className="btn-outline rounded-lg px-4 py-2 text-sm">Search</PlatformSubmitButton>
         </form>
@@ -133,7 +133,7 @@ export default async function PlatformBusinessesPage({ searchParams }: { searchP
                   <tr key={business.id} style={{ backgroundColor: index % 2 === 0 ? 'var(--color-background)' : 'var(--color-surface)' }}>
                     <td style={{ padding: 12, color: 'var(--color-text-primary)', fontWeight: 700 }}><Link href={`/platform/businesses/${business.id}`} style={{ color: 'inherit' }}>{business.name}</Link></td>
                     <td style={{ padding: 12, color: 'var(--color-text-muted)' }}>{business.country}</td>
-                    <td style={{ padding: 12, color: 'var(--color-text-primary)' }}>{subscription?.plan ?? business.subscription_plan}</td>
+                    <td style={{ padding: 12, color: 'var(--color-text-primary)' }}>{formatPlatformLabel(subscription?.plan ?? business.subscription_plan)}</td>
                     <td style={{ padding: 12, color: 'var(--color-text-primary)' }}>
                       {formatMoney(Number(subscription?.monthly_amount ?? 0), subscription?.currency ?? business.currency)}
                     </td>

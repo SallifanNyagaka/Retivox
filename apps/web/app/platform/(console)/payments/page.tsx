@@ -1,4 +1,4 @@
-import { Badge } from '../../../../components/ui/Badge'
+import { PlatformBadge as Badge, formatPlatformLabel } from '../../../../components/platform/PlatformBadge'
 import { Card, CardHeader } from '../../../../components/ui/Card'
 import { getDarajaConfigurationStatus } from '../../../../lib/payments/daraja'
 import { createServiceRoleClient } from '../../../../lib/supabase/admin'
@@ -9,6 +9,7 @@ import BusinessBillingPortfolio, { type BillingPortfolioRow } from './BusinessBi
 import PlatformSubscriptionPaymentConfigForm from './PlatformSubscriptionPaymentConfigForm'
 import { EMPTY_PLATFORM_SUBSCRIPTION_PAYMENT_CONFIG, parsePlatformSubscriptionPaymentConfig } from '../../../../lib/subscriptions/platformPaymentConfig'
 import { PlatformSubmitButton } from '../PlatformSubmitButton'
+import Link from 'next/link'
 
 export const dynamic = 'force-dynamic'
 
@@ -65,7 +66,11 @@ type PortfolioPaymentRow = {
   payment_method: string; reference_code: string; submitted_at: string; paid_at: string | null
 }
 
-export default async function PlatformPaymentsPage() {
+export default async function PlatformPaymentsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  const params = await searchParams
+  const allowedViews = ['overview', 'transactions', 'review', 'configuration', 'subscriptions', 'revenue']
+  const requestedView = params.view === 'payments' ? 'transactions' : params.view
+  const view = allowedViews.includes(requestedView ?? '') ? requestedView! : 'overview'
   const serviceClient = createServiceRoleClient()
   const origin = requestOrigin(await headers())
   const [configStatus, pesapalResponse, subscriptionPaymentConfigResponse] = await Promise.all([
@@ -147,11 +152,22 @@ export default async function PlatformPaymentsPage() {
     : parsePlatformSubscriptionPaymentConfig(subscriptionPaymentConfigResponse.data)
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-5">
       <div>
         <h1 style={{ margin: 0, color: 'var(--color-text-primary)', fontSize: 28, fontWeight: 900 }}>Payments &amp; billing</h1>
-        <p style={{ margin: '6px 0 0', color: 'var(--color-text-muted)', fontSize: 14 }}>Approve manually reported payments, recheck provider status, track paid status by business, and review scheduled plan changes. Verified M-Pesa and Pesapal payments activate automatically.</p>
+        <p style={{ margin: '6px 0 0', color: 'var(--color-text-muted)', fontSize: 14 }}>Manage payment activity, reviews and provider settings.</p>
       </div>
+      <nav aria-label="Payments sections" className="platform-section-tabs">
+        {[
+          ['overview', 'Overview'], ['transactions', 'Transactions'], ['review', 'Pending review'], ['subscriptions', 'Subscriptions'], ['revenue', 'Revenue'], ['configuration', 'Configuration'],
+        ].map(([key, label]) => <Link key={key} href={`/platform/payments?view=${key}`} aria-current={view === key ? 'page' : undefined} className={view === key ? 'is-active' : ''}>{label}{key === 'review' && (pendingPayments?.length ?? 0) > 0 ? <span className="platform-tab-count">{pendingPayments?.length}</span> : null}</Link>)}
+      </nav>
+      {view === 'overview' ? <section className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Payment management overview">
+        <Link href="/platform/payments?view=review" className="platform-payment-quicklink"><span className="platform-payment-quicklink-label">Pending review</span><strong>{pendingPaymentsError ? 'Unavailable' : pendingPayments?.length ?? 0}</strong><span>Review manual payment submissions</span></Link>
+        <Link href="/platform/payments?view=transactions" className="platform-payment-quicklink"><span className="platform-payment-quicklink-label">Business billing</span><strong>{businessResponse.error ? 'Unavailable' : portfolioBusinesses.length}</strong><span>View plans and payment status by business</span></Link>
+        <Link href="/platform/payments?view=configuration" className="platform-payment-quicklink"><span className="platform-payment-quicklink-label">Payment configuration</span><strong>{configStatus.isConfigured ? 'Ready' : 'Needs setup'}</strong><span>Manage provider and manual payment options</span></Link>
+      </section> : null}
+      {view === 'review' ? <>
       <Card padding="md">
         <CardHeader title="Manual approvals & provider checks" action={<Badge variant={(pendingPayments ?? []).length ? 'warning' : 'success'}>{(pendingPayments ?? []).length} pending</Badge>} />
         {pendingPaymentsError ? (
@@ -166,7 +182,7 @@ export default async function PlatformPaymentsPage() {
               return <div key={payment.id} className="grid grid-cols-1 gap-3 border-b pb-4 md:grid-cols-[1.2fr_0.6fr_1.4fr_auto] md:items-center" style={{ borderColor: 'var(--color-border)' }}>
                 <div>
                   <p style={{ color: 'var(--color-text-primary)', fontSize: 14, fontWeight: 750, margin: 0 }}>{joinedBusiness?.name ?? payment.business_id}</p>
-                  <p style={{ color: 'var(--color-text-muted)', fontSize: 12, margin: '4px 0 0' }}>{payment.plan_key ?? 'Plan pending'} · {payment.billing_interval} · {payment.payment_method.replace(/_/g, ' ')}</p>
+                  <p style={{ color: 'var(--color-text-muted)', fontSize: 12, margin: '4px 0 0' }}>{payment.plan_key ? formatPlatformLabel(payment.plan_key) : 'Plan pending'} · {formatPlatformLabel(payment.billing_interval)} · {formatPlatformLabel(payment.payment_method)}</p>
                   <p style={{ color: 'var(--color-text-muted)', fontSize: 12, margin: '3px 0 0' }}>Ref {payment.reference_code}{payment.payer_phone ? ` · ${payment.payer_phone}` : ''} · {new Date(payment.submitted_at).toLocaleString()}</p>
                   {payment.platform_payment_option_snapshot && <p style={{ color: 'var(--color-text-muted)', fontSize: 12, margin: '3px 0 0' }}>Submitted to {(payment.platform_payment_option_snapshot.label as string) ?? 'payment destination'} · {(payment.platform_payment_option_snapshot.destination as string) ?? ''}</p>}
                   {payment.provider_result_description && <p style={{ color: 'var(--color-warning)', fontSize: 12, margin: '4px 0 0' }}>{payment.provider_result_description}</p>}
@@ -180,7 +196,13 @@ export default async function PlatformPaymentsPage() {
           </div>
         )}
       </Card>
+      </> : null}
+      {view === 'transactions' || view === 'subscriptions' ? <>
       <div id="subscriptions"><BusinessBillingPortfolio rows={billingRows} loadError={Boolean(businessResponse.error || subscriptionResponse.error || billingPaymentResponse.error)} /></div>
+      {view === 'transactions' ? <div id="revenue"><SubscriptionRefundManagement refunds={refundRows ?? []} refundError={Boolean(refundError)} payments={verifiedRows ?? []} paymentError={Boolean(verifiedError)} /></div> : null}
+      </> : null}
+      {view === 'revenue' ? <div id="revenue"><SubscriptionRefundManagement refunds={refundRows ?? []} refundError={Boolean(refundError)} payments={verifiedRows ?? []} paymentError={Boolean(verifiedError)} /></div> : null}
+      {view === 'configuration' ? <>
       <Card padding="md">
         <CardHeader title="Retivox subscription payment options and support" action={<Badge variant={subscriptionPaymentConfigResponse.error ? 'danger' : 'success'}>{subscriptionPaymentConfigResponse.error ? 'Configuration unavailable' : 'Platform managed'}</Badge>} />
         {subscriptionPaymentConfigResponse.error
@@ -349,6 +371,7 @@ export default async function PlatformPaymentsPage() {
           ))}
         </div>
       </Card>
+      </> : null}
     </div>
   )
 }

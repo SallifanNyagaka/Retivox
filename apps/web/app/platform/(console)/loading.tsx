@@ -1,7 +1,7 @@
 import { LoaderCircle } from 'lucide-react'
 
 export default function PlatformConsoleLoading() {
-  return <main role="status" aria-live="polite" className="mx-auto flex min-h-[52vh] w-full max-w-[1800px] flex-col gap-5 px-3 py-5 sm:px-5 md:py-6 lg:px-7">
+  return <div role="status" aria-live="polite" className="flex min-h-[52vh] w-full min-w-0 flex-col gap-5 py-5 md:py-6">
     <div className="flex items-center gap-3 rounded-xl border p-4" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }}>
       <LoaderCircle size={20} className="animate-spin" style={{ color: 'var(--color-primary)' }} aria-hidden="true" />
       <div>
@@ -13,5 +13,5 @@ export default function PlatformConsoleLoading() {
       {Array.from({ length: 4 }, (_, index) => <div key={index} className="h-28 animate-pulse rounded-xl border" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }} />)}
     </div>
     <div className="h-72 animate-pulse rounded-xl border" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }} aria-hidden="true" />
-  </main>
+  </div>
 }

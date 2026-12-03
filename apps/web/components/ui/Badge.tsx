@@ -50,6 +50,7 @@ export function Badge({ variant, children, className }: BadgeProps) {
 
   return (
     <span
+      data-retivox-status-badge
       className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${className ?? ''}`.trim()}
       style={{ backgroundColor: styles.backgroundColor, color: styles.color }}
     >

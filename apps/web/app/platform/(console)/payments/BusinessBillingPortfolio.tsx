@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Badge } from '../../../../components/ui/Badge'
+import { PlatformBadge as Badge, formatPlatformLabel } from '../../../../components/platform/PlatformBadge'
 import { Card, CardHeader } from '../../../../components/ui/Card'
 
 export type BillingPortfolioRow = {
@@ -92,7 +92,7 @@ export default function BusinessBillingPortfolio({ rows, loadError = false }: { 
         <tbody>
           {visibleRows.map((row) => <tr key={row.businessId} style={{ borderTop: '1px solid var(--color-border)', color: 'var(--color-text-primary)' }}>
             <td style={tdStyle}><strong>{row.businessName}</strong><div style={mutedStyle}>{row.businessId}</div></td>
-            <td style={tdStyle}><div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}><strong>{row.plan}</strong><Badge variant={badgeVariant(row.subscriptionStatus)}>{row.subscriptionStatus.replaceAll('_', ' ')}</Badge></div><div style={mutedStyle}>{row.billingInterval ?? 'billing interval unavailable'}{row.periodEnd ? ` · through ${new Date(row.periodEnd).toLocaleDateString()}` : ''}</div></td>
+            <td style={tdStyle}><div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}><strong>{formatPlatformLabel(row.plan)}</strong><Badge variant={badgeVariant(row.subscriptionStatus)}>{row.subscriptionStatus}</Badge></div><div style={mutedStyle}>{row.billingInterval ? formatPlatformLabel(row.billingInterval) : 'Billing interval unavailable'}{row.periodEnd ? ` · through ${new Date(row.periodEnd).toLocaleDateString()}` : ''}</div></td>
             <td style={tdStyle}>{row.latestPayment ? <><Badge variant={badgeVariant(row.latestPayment.status)}>{row.latestPayment.status.replaceAll('_', ' ')}</Badge><div style={{ marginTop: 5 }}>{money(Number(row.latestPayment.amount), row.latestPayment.currency)} · {row.latestPayment.method.replaceAll('_', ' ')}</div><div style={mutedStyle}>Ref {row.latestPayment.reference} · {new Date(row.latestPayment.submittedAt).toLocaleDateString()}</div></> : <span style={{ color: 'var(--color-text-muted)' }}>No payment request recorded</span>}</td>
             <td style={tdStyle}>{row.lastVerifiedPayment ? <><strong>{money(Number(row.lastVerifiedPayment.amount), row.lastVerifiedPayment.currency)}</strong><div style={mutedStyle}>{row.lastVerifiedPayment.method.replaceAll('_', ' ')} · {row.lastVerifiedPayment.paidAt ? new Date(row.lastVerifiedPayment.paidAt).toLocaleDateString() : 'date unavailable'}</div><div style={mutedStyle}>Ref {row.lastVerifiedPayment.reference}</div></> : <span style={{ color: 'var(--color-text-muted)' }}>No verified payment found</span>}</td>
             <td style={tdStyle}>{row.nextPlan ? <><strong>{row.nextPlan}</strong><div style={mutedStyle}>{row.nextInterval ?? ''}{row.nextPeriodStart ? ` · starts ${new Date(row.nextPeriodStart).toLocaleDateString()}` : ''}</div></> : <span style={{ color: 'var(--color-text-muted)' }}>None</span>}</td>

@@ -42,6 +42,7 @@ export function Card({
 }: CardProps) {
   return (
     <div
+      data-retivox-card
       className={`${hoverable ? 'transition-shadow duration-200 hover:shadow-card-hover' : ''} ${className}`.trim()}
       style={{
         backgroundColor: 'var(--color-surface)',
