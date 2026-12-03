@@ -2,6 +2,7 @@ import { Badge } from '../../../../components/ui/Badge'
 import { Card, CardHeader } from '../../../../components/ui/Card'
 import { createServiceRoleClient } from '../../../../lib/supabase/admin'
 import { createSubscriptionPromotion, setSubscriptionPromotionActive, updatePlatformOperationalSettings } from '../actions'
+import { PlatformSubmitButton } from '../PlatformSubmitButton'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,7 +35,7 @@ export default async function PlatformPromotionsPage() {
         <label style={labelStyle}>Eligible periods<input name="intervals" placeholder="monthly,yearly,lifetime (blank = all)" style={inputStyle} /></label>
         <label style={labelStyle}>Setup fee discount<input name="setupFeeDiscount" type="number" min="0" step="0.01" defaultValue="0" style={inputStyle} /></label>
         <label className="md:col-span-3" style={labelStyle}>Description<textarea name="description" rows={2} style={{ ...inputStyle, height: 'auto', padding: 10 }} /></label>
-        <button className="btn-primary" type="submit" style={{ justifySelf: 'start', borderRadius: 9, padding: '10px 15px' }}>Create promotion</button>
+        <PlatformSubmitButton pendingText="Creating promotion…" className="btn-primary" style={{ justifySelf: 'start', borderRadius: 9, padding: '10px 15px' }}>Create promotion</PlatformSubmitButton>
       </form>
     </Card>
 
@@ -44,7 +45,7 @@ export default async function PlatformPromotionsPage() {
         <label style={labelStyle}>Standard assisted setup fee<input name="setupFee" type="number" min="0" step="0.01" defaultValue={setup.data?.default_setup_fee ?? 0} required style={inputStyle} /></label>
         <label style={labelStyle}>Currency<input name="currency" maxLength={3} defaultValue={setup.data?.currency ?? 'KES'} required style={inputStyle} /></label>
         <label style={labelStyle}>Retention after access ends (months)<input name="retentionMonths" type="number" min="1" max="120" defaultValue={retention.data?.retention_months ?? 12} required style={inputStyle} /></label>
-        <button className="btn-primary" type="submit" style={{ justifySelf: 'start', borderRadius: 9, padding: '10px 15px' }}>Save operational settings</button>
+        <PlatformSubmitButton pendingText="Saving settings…" className="btn-primary" style={{ justifySelf: 'start', borderRadius: 9, padding: '10px 15px' }}>Save operational settings</PlatformSubmitButton>
       </form>
     </Card>
 
@@ -60,7 +61,7 @@ export default async function PlatformPromotionsPage() {
           <form action={setSubscriptionPromotionActive}>
             <input type="hidden" name="promotionId" value={promotion.id} />
             <input type="hidden" name="isActive" value={promotion.is_active ? 'false' : 'true'} />
-            <button className={promotion.is_active ? 'btn-outline' : 'btn-primary'} style={{ borderRadius: 8, padding: '8px 12px' }}>{promotion.is_active ? 'Disable' : 'Enable'}</button>
+            <PlatformSubmitButton pendingText={promotion.is_active ? 'Disabling…' : 'Enabling…'} className={promotion.is_active ? 'btn-outline' : 'btn-primary'} style={{ borderRadius: 8, padding: '8px 12px' }}>{promotion.is_active ? 'Disable' : 'Enable'}</PlatformSubmitButton>
           </form>
         </div>)}
         {(promotions.data ?? []).length === 0 && <p style={{ margin: 0, color: 'var(--color-text-muted)', fontSize: 13 }}>No promotional campaigns yet.</p>}

@@ -3,6 +3,7 @@ import { Badge } from '../../../../components/ui/Badge'
 import { Card, CardHeader } from '../../../../components/ui/Card'
 import { createServiceRoleClient } from '../../../../lib/supabase/admin'
 import { deactivateBusiness, deleteDormantBusiness, warnDormantBusiness } from '../actions'
+import { PlatformSubmitButton } from '../PlatformSubmitButton'
 
 export const dynamic = 'force-dynamic'
 
@@ -221,19 +222,19 @@ export default async function PlatformDormantPage() {
                 <div className="grid grid-cols-1 gap-2 md:grid-cols-3" style={{ marginTop: 14 }}>
                   <form action={warnDormantBusiness}>
                     <input type="hidden" name="businessId" value={business.id} />
-                    <button type="submit" className="btn-outline" style={actionButtonStyle}>
+                    <PlatformSubmitButton pendingText="Sending warning…" className="btn-outline" style={actionButtonStyle}>
                       <MailWarning size={15} />
                       Warn
-                    </button>
+                    </PlatformSubmitButton>
                   </form>
 
                   <form action={deactivateBusiness}>
                     <input type="hidden" name="businessId" value={business.id} />
                     <input type="hidden" name="note" value="Deactivated after dormancy review." />
-                    <button type="submit" className="btn-outline" style={actionButtonStyle}>
+                    <PlatformSubmitButton pendingText="Deactivating…" className="btn-outline" style={actionButtonStyle}>
                       <PauseCircle size={15} />
                       Deactivate
-                    </button>
+                    </PlatformSubmitButton>
                   </form>
 
                   <form action={deleteDormantBusiness} className="flex flex-col gap-2">
@@ -249,10 +250,10 @@ export default async function PlatformDormantPage() {
                         backgroundColor: 'var(--color-surface)',
                       }}
                     />
-                    <button type="submit" className="btn-danger" style={actionButtonStyle}>
+                    <PlatformSubmitButton pendingText="Deleting…" className="btn-danger" style={actionButtonStyle}>
                       <Trash2 size={15} />
                       Delete
-                    </button>
+                    </PlatformSubmitButton>
                   </form>
                 </div>
 

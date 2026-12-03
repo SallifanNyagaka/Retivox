@@ -2,6 +2,7 @@ import { Badge } from '../../../../components/ui/Badge'
 import { Card, CardHeader } from '../../../../components/ui/Card'
 import { createServiceRoleClient } from '../../../../lib/supabase/admin'
 import { updatePlatformEmailSettings } from '../actions'
+import { PlatformSubmitButton } from '../PlatformSubmitButton'
 
 export const dynamic = 'force-dynamic'
 
@@ -66,9 +67,9 @@ export default async function PlatformCommunicationsPage() {
                   The key is never returned to the form after saving. Leave blank to keep the saved key.
                 </span>
               </label>
-              <button type="submit" className="btn-primary" style={{ justifySelf: 'start', borderRadius: 10, padding: '10px 16px' }}>
+              <PlatformSubmitButton pendingText="Saving email settings…" className="btn-primary" style={{ justifySelf: 'start', borderRadius: 10, padding: '10px 16px' }}>
                 Save email settings
-              </button>
+              </PlatformSubmitButton>
             </form>
           )}
         </Card>

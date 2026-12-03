@@ -4,6 +4,7 @@ import { createServiceRoleClient } from '../../../../lib/supabase/admin'
 import { effectiveSubscriptionStatus } from '../../../../lib/subscriptions/status'
 import LicenseAdjustmentForm from './LicenseAdjustmentForm'
 import Link from 'next/link'
+import { PlatformSubmitButton } from '../PlatformSubmitButton'
 
 export const dynamic = 'force-dynamic'
 
@@ -108,7 +109,7 @@ export default async function PlatformBusinessesPage({ searchParams }: { searchP
           <input name="search" defaultValue={params.search} placeholder="Business, owner name or email" aria-label="Search businesses" style={{ minHeight: 38, border: '1px solid var(--color-border)', borderRadius: 8, padding: '0 10px', background: 'var(--color-background)', color: 'var(--color-text-primary)' }} />
           <select name="status" defaultValue={status} aria-label="Filter by status" style={{ minHeight: 38, border: '1px solid var(--color-border)', borderRadius: 8, padding: '0 10px', background: 'var(--color-background)', color: 'var(--color-text-primary)' }}><option value="">All statuses</option>{['active','trial','past_due','expired','cancelled'].map((value) => <option value={value} key={value}>{value}</option>)}</select>
           <select name="plan" defaultValue={plan} aria-label="Filter by plan" style={{ minHeight: 38, border: '1px solid var(--color-border)', borderRadius: 8, padding: '0 10px', background: 'var(--color-background)', color: 'var(--color-text-primary)' }}><option value="">All plans</option>{(planRows ?? []).map((row) => <option value={row.plan_key} key={row.plan_key}>{row.name}</option>)}</select>
-          <button className="btn-outline rounded-lg px-4 py-2 text-sm">Search</button>
+          <PlatformSubmitButton pendingText="Searching…" className="btn-outline rounded-lg px-4 py-2 text-sm">Search</PlatformSubmitButton>
         </form>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderSpacing: 0 }}>

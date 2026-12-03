@@ -3,6 +3,7 @@ import { Card, CardHeader } from '../../../../components/ui/Card'
 import { requirePlatformUser } from '../../../../lib/platform/auth'
 import { createServiceRoleClient } from '../../../../lib/supabase/admin'
 import { updatePlatformRuntimeSettings } from '../actions'
+import { PlatformSubmitButton } from '../PlatformSubmitButton'
 import PublicSupportContactSettingsForm from './PublicSupportContactSettingsForm'
 import { EMPTY_PLATFORM_SUBSCRIPTION_PAYMENT_CONFIG, parsePlatformSubscriptionPaymentConfig } from '../../../../lib/subscriptions/platformPaymentConfig'
 
@@ -47,7 +48,7 @@ export default async function PlatformRuntimeSettingsPage() {
               <span style={{ color: 'var(--color-text-muted)', fontSize: 12, fontWeight: 400 }}>This must be a path on the canonical website, such as /register. The desktop and mobile apps fetch it from platform settings.</span>
             </label>
             {settings?.updated_at ? <p style={{ margin: 0, color: 'var(--color-text-muted)', fontSize: 12 }}>Last updated {new Date(settings.updated_at).toLocaleString()}.</p> : null}
-            <button type="submit" className="btn-primary" style={{ justifySelf: 'start', borderRadius: 10, padding: '10px 16px' }}>Save application URL</button>
+            <PlatformSubmitButton pendingText="Saving URL…" className="btn-primary" style={{ justifySelf: 'start', borderRadius: 10, padding: '10px 16px' }}>Save application URL</PlatformSubmitButton>
           </form>
         )}
       </Card>

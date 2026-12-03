@@ -3,10 +3,11 @@
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { PlatformSubmitButton } from './PlatformSubmitButton'
 import {
   Activity, Archive, Bell, Building2, ChevronRight, Clock3, CreditCard,
-  LayoutDashboard, LifeBuoy, LogOut, Mail, Menu, Moon, PanelLeftClose,
-  PanelLeftOpen, Search, Settings, ShieldCheck, Sun, Tags, TrendingUp,
+  LayoutDashboard, LifeBuoy, LogOut, Mail, Menu, Moon, Search, Settings,
+  ShieldCheck, Sun, Tags, TrendingUp,
   Users, Wrench, X,
 } from 'lucide-react'
 
@@ -75,8 +76,7 @@ export default function PlatformConsoleShell({
 }) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const [collapsed, setCollapsed] = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
+  const [navigationOpen, setNavigationOpen] = useState(false)
   const [dark, setDark] = useState(false)
   const search = useMemo(() => searchParams.toString(), [searchParams])
 
@@ -86,6 +86,15 @@ export default function PlatformConsoleShell({
     setDark(enabled)
     document.documentElement.classList.toggle('dark', enabled)
   }, [])
+
+  useEffect(() => {
+    if (!navigationOpen) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setNavigationOpen(false)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [navigationOpen])
 
   const toggleTheme = () => {
     const next = !dark
@@ -105,19 +114,19 @@ export default function PlatformConsoleShell({
 
   const nav = <nav aria-label="Platform navigation" className="flex flex-col gap-5">
     {groups.map((group) => <section key={group.label}>
-      {!collapsed ? <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.14em]" style={{ color: 'var(--color-text-muted)' }}>{group.label}</p> : null}
+      <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.14em]" style={{ color: 'var(--color-text-muted)' }}>{group.label}</p>
       <ul className="m-0 flex list-none flex-col gap-1 p-0">
         {group.items.map((item) => {
           const Icon = item.icon
           const active = itemIsActive(pathname, search, item)
           return <li key={item.href}>
-            <Link href={item.href} onClick={() => setMobileOpen(false)} title={collapsed ? item.label : undefined}
+          <Link href={item.href} onClick={() => setNavigationOpen(false)}
               aria-current={active ? 'page' : undefined}
               className="flex min-h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors"
               style={{ color: active ? 'var(--color-primary)' : 'var(--color-text-muted)', background: active ? 'var(--color-primary-light)' : 'transparent', textDecoration: 'none' }}>
               <Icon size={17} className="shrink-0" aria-hidden="true" />
-              {!collapsed ? <span className="min-w-0 flex-1 truncate">{item.label}</span> : null}
-              {!collapsed && item.count ? <span className="min-w-5 rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold" style={{ background: 'var(--color-danger-light)', color: 'var(--color-danger)' }}>{item.count > 99 ? '99+' : item.count}</span> : null}
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              {item.count ? <span className="min-w-5 rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold" style={{ background: 'var(--color-danger-light)', color: 'var(--color-danger)' }}>{item.count > 99 ? '99+' : item.count}</span> : null}
             </Link>
           </li>
         })}
@@ -125,47 +134,40 @@ export default function PlatformConsoleShell({
     </section>)}
   </nav>
 
-  return <div className="min-h-screen" style={{ background: 'var(--color-background)', color: 'var(--color-text-primary)', ['--platform-sidebar-width' as string]: collapsed ? '76px' : '244px' }}>
-    <aside className="fixed inset-y-0 left-0 z-30 hidden border-r md:flex md:flex-col" style={{ width: collapsed ? 76 : 244, background: 'var(--color-surface)', borderColor: 'var(--color-border)', transition: 'width 160ms ease' }}>
-      <div className="flex h-16 items-center justify-between border-b px-4" style={{ borderColor: 'var(--color-border)' }}>
-        {!collapsed ? <Link href="/platform" className="flex items-center gap-2 font-bold tracking-tight" style={{ color: 'var(--color-primary)', textDecoration: 'none' }}><span className="grid h-8 w-8 place-items-center rounded-lg text-white" style={{ background: 'var(--color-primary)' }}>R</span><span>Retivox <span className="font-normal" style={{ color: 'var(--color-text-muted)' }}>Platform</span></span></Link> : <span className="mx-auto grid h-8 w-8 place-items-center rounded-lg font-bold text-white" style={{ background: 'var(--color-primary)' }}>R</span>}
-        <button type="button" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="grid h-8 w-8 place-items-center rounded-md border" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-muted)', background: 'var(--color-surface)' }}>{collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}</button>
+  return <div className="min-h-screen overflow-x-hidden" style={{ background: 'var(--color-background)', color: 'var(--color-text-primary)' }}>
+    {navigationOpen ? <button type="button" aria-label="Close navigation" onClick={() => setNavigationOpen(false)} className="fixed inset-0 z-30 cursor-default bg-black/40 backdrop-blur-[1px]" /> : null}
+    <aside aria-label="Platform navigation panel" aria-hidden={!navigationOpen} inert={!navigationOpen} className={`fixed inset-y-0 left-0 z-40 flex w-[min(88vw,300px)] flex-col border-r shadow-2xl transition-transform duration-200 ${navigationOpen ? 'translate-x-0' : '-translate-x-full'}`} style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+      <div className="flex min-h-16 items-center justify-between gap-3 border-b px-4" style={{ borderColor: 'var(--color-border)' }}>
+        <Link href="/platform" onClick={() => setNavigationOpen(false)} className="flex min-w-0 items-center gap-2 font-bold tracking-tight" style={{ color: 'var(--color-primary)', textDecoration: 'none' }}><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-white" style={{ background: 'var(--color-primary)' }}>R</span><span className="truncate">Retivox <span className="font-normal" style={{ color: 'var(--color-text-muted)' }}>Developer console</span></span></Link>
+        <button type="button" onClick={() => setNavigationOpen(false)} aria-label="Close navigation" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-muted)' }}><X size={17} /></button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-5">{nav}</div>
-      <div className="border-t p-3" style={{ borderColor: 'var(--color-border)' }}>
-        <div className={`mb-2 flex items-center gap-2 ${collapsed ? 'justify-center' : ''}`}>
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-bold" style={{ background: 'var(--color-accent-light)', color: 'var(--color-text-primary)' }}>{user.name.slice(0,1).toUpperCase()}</span>
-          {!collapsed ? <span className="min-w-0"><span className="block truncate text-xs font-semibold">{user.name}</span><span className="block truncate text-[10px] capitalize" style={{ color: 'var(--color-text-muted)' }}>{user.role}</span></span> : null}
+      <div className="border-t p-4" style={{ borderColor: 'var(--color-border)' }}>
+        <div className="mb-3 flex min-w-0 items-center gap-3 rounded-xl p-3" style={{ background: 'var(--color-background)' }}>
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-bold" style={{ background: 'var(--color-accent-light)', color: 'var(--color-text-primary)' }}>{user.name.slice(0,1).toUpperCase()}</span>
+          <span className="min-w-0 flex-1"><span className="block break-words text-sm font-semibold leading-5">{user.name}</span><span className="mt-0.5 block break-all text-[11px] leading-4" style={{ color: 'var(--color-text-muted)' }}>{user.email}</span><span className="mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize" style={{ background: 'var(--color-primary-light)', color: 'var(--color-primary)' }}>{user.role}</span></span>
         </div>
-        {!collapsed ? <form action={logoutAction}><button className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold" style={{ color: 'var(--color-danger)', background: 'var(--color-danger-light)' }}><LogOut size={15} /> Sign out</button></form> : null}
+        <form action={logoutAction}><PlatformSubmitButton pendingText="Signing out…" className="w-full rounded-lg px-4 py-3 text-sm font-semibold" style={{ minHeight: 44, color: 'var(--color-danger)', background: 'var(--color-danger-light)' }}><LogOut size={16} /> Sign out</PlatformSubmitButton></form>
       </div>
     </aside>
 
-    {mobileOpen ? <div className="fixed inset-0 z-50 md:hidden">
-      <button aria-label="Close navigation" onClick={() => setMobileOpen(false)} className="absolute inset-0 bg-black/40" />
-      <aside className="relative flex h-full w-[min(84vw,320px)] flex-col border-r p-4 shadow-xl" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
-        <div className="mb-5 flex items-center justify-between"><Link href="/platform" className="font-bold" style={{ color: 'var(--color-primary)', textDecoration: 'none' }}>Retivox Platform</Link><button type="button" onClick={() => setMobileOpen(false)} aria-label="Close navigation"><X size={19} /></button></div>
-        <div className="min-h-0 flex-1 overflow-y-auto">{nav}</div>
-        <form action={logoutAction} className="pt-4"><button className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold" style={{ color: 'var(--color-danger)', background: 'var(--color-danger-light)' }}><LogOut size={16} /> Sign out</button></form>
-      </aside>
-    </div> : null}
-
-    <div className="min-h-screen md:ml-[var(--platform-sidebar-width)]" style={{ transition: 'margin 160ms ease' }}>
-      <header className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center gap-3 border-b px-4 py-2 md:px-6" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
-        <button type="button" aria-label="Open navigation" onClick={() => setMobileOpen(true)} className="grid h-9 w-9 place-items-center rounded-md border md:hidden" style={{ borderColor: 'var(--color-border)' }}><Menu size={18} /></button>
-        <div className="hidden min-w-48 flex-1 md:block"><Breadcrumbs pathname={pathname} /></div>
-        <form action="/platform/businesses" className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border px-3 md:max-w-sm" style={{ height: 38, borderColor: 'var(--color-border)', background: 'var(--color-background)' }}>
-          <Search size={15} style={{ color: 'var(--color-text-muted)' }} />
-          <input name="search" aria-label="Search businesses and users" placeholder="Search businesses or users" className="w-full min-w-0 bg-transparent text-xs outline-none" style={{ color: 'var(--color-text-primary)' }} />
-        </form>
-        <Link href="/platform/support" aria-label={`Platform notifications${supportCount ? `, ${supportCount} open support requests` : ''}`} className="relative grid h-9 w-9 place-items-center rounded-lg border" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-muted)' }}>
+    <header className="sticky top-0 z-20 grid min-h-16 min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2 border-b px-3 py-2 sm:gap-3 sm:px-5 lg:px-7 xl:grid-cols-[auto_minmax(0,1fr)_minmax(180px,320px)_auto_minmax(0,180px)]" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+      <button type="button" aria-label="Open platform navigation" aria-expanded={navigationOpen} onClick={() => setNavigationOpen(true)} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-muted)' }}><Menu size={18} /></button>
+      <div className="hidden min-w-0 md:block"><Breadcrumbs pathname={pathname} /></div>
+      <form action="/platform/businesses" className="order-last col-span-4 flex min-w-0 w-full items-center gap-2 rounded-lg border px-3 sm:order-none sm:col-span-1 sm:w-auto xl:col-auto" style={{ height: 38, borderColor: 'var(--color-border)', background: 'var(--color-background)' }}>
+        <Search size={15} className="shrink-0" style={{ color: 'var(--color-text-muted)' }} />
+        <input name="search" aria-label="Search businesses and users" placeholder="Search businesses or users" className="w-full min-w-0 bg-transparent text-xs outline-none" style={{ color: 'var(--color-text-primary)' }} />
+        <PlatformSubmitButton aria-label="Search businesses and users" title="Search" pendingText="…" className="h-8 shrink-0 rounded-md px-2 text-xs font-semibold" style={{ color: 'var(--color-primary)', background: 'var(--color-primary-light)' }}>Go</PlatformSubmitButton>
+      </form>
+      <div className="flex shrink-0 items-center gap-2">
+        <Link href="/platform/support" aria-label={`Platform notifications${supportCount ? `, ${supportCount} open support requests` : ''}`} className="relative grid h-9 w-9 shrink-0 place-items-center rounded-lg border" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-muted)' }}>
           <Bell size={17} />{(supportCount ?? 0) > 0 ? <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[9px] font-bold text-white" style={{ background: 'var(--color-danger)' }}>{(supportCount ?? 0) > 9 ? '9+' : supportCount}</span> : null}
         </Link>
-        <button type="button" onClick={toggleTheme} aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'} className="grid h-9 w-9 place-items-center rounded-lg border" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-muted)' }}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button>
-        <div className="hidden max-w-44 text-right sm:block"><p className="truncate text-xs font-semibold">{user.name}</p><p className="truncate text-[10px] capitalize" style={{ color: 'var(--color-text-muted)' }}>{user.role} · {user.email}</p></div>
-      </header>
-      <div className="px-4 pt-3 md:hidden"><Breadcrumbs pathname={pathname} /></div>
-      <main className="mx-auto w-full max-w-[1600px] px-4 py-5 md:px-6 md:py-6">{children}</main>
-    </div>
+        <button type="button" onClick={toggleTheme} aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border" style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-muted)' }}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button>
+      </div>
+      <div className="hidden min-w-0 max-w-48 text-right xl:block"><p className="truncate text-xs font-semibold">{user.name}</p><p className="truncate text-[10px] capitalize" style={{ color: 'var(--color-text-muted)' }}>{user.role} · {user.email}</p></div>
+    </header>
+    <div className="px-4 pt-3 md:hidden"><Breadcrumbs pathname={pathname} /></div>
+    <main className="mx-auto w-full max-w-[1800px] min-w-0 px-3 py-5 sm:px-5 md:py-6 lg:px-7">{children}</main>
   </div>
 }

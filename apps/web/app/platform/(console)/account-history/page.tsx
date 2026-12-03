@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '../../../../lib/supabase/admin'
 import { Card, CardHeader } from '../../../../components/ui/Card'
 import Link from 'next/link'
 import CleanupAction from './CleanupAction'
+import { PlatformSubmitButton } from '../PlatformSubmitButton'
 
 export const dynamic = 'force-dynamic'
 
@@ -74,7 +75,7 @@ export default async function PlatformAccountHistoryPage({ searchParams }: { sea
             <option value="all">All operations</option><option value="owner_account_deletion">Owner deletions</option>
             <option value="staff_removal">Staff removals</option><option value="closed_business">Archived businesses</option>
           </select>
-          <button type="submit" className="rounded-lg px-4 py-2 text-sm font-bold text-white" style={{ background: '#17634b' }}>Search</button>
+          <PlatformSubmitButton pendingText="Searching…" className="rounded-lg px-4 py-2 text-sm font-bold text-white" style={{ background: '#17634b' }}>Search</PlatformSubmitButton>
         </form>
         {filteredOperations.length === 0 ? <p className="text-sm text-slate-600">No matching lifecycle operations.</p> : (
           <div className="overflow-x-auto">

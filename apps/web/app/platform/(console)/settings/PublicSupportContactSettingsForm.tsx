@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
+import { LoaderCircle } from 'lucide-react'
 import type { PlatformSubscriptionPaymentConfig } from '../../../../lib/subscriptions/platformPaymentConfig'
 import { savePublicSupportContactSettings } from '../actions'
 
@@ -55,7 +56,7 @@ export default function PublicSupportContactSettingsForm({ config }: { config: P
     </label>
     {config.updated_at ? <p className="lg:col-span-2 text-xs" style={{ color: 'var(--color-text-muted)' }}>Last updated {new Date(config.updated_at).toLocaleString()}.</p> : null}
     {message ? <p role="status" className="lg:col-span-2 text-sm" style={{ color: message.endsWith('saved.') ? 'var(--color-success)' : 'var(--color-danger)' }}>{message}</p> : null}
-    <div className="lg:col-span-2"><button type="submit" disabled={saving} className="btn-primary rounded-lg px-4 py-2.5">{saving ? 'Saving…' : 'Save public contact settings'}</button></div>
+    <div className="lg:col-span-2"><button type="submit" disabled={saving} aria-busy={saving} className="btn-primary inline-flex items-center gap-2 rounded-lg px-4 py-2.5">{saving ? <><LoaderCircle size={15} className="animate-spin" />Saving…</> : 'Save public contact settings'}</button></div>
   </form>
 }
 

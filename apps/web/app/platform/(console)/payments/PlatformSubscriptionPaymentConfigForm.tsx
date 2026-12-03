@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
+import { LoaderCircle } from 'lucide-react'
 import type { PlatformManualPaymentOption, PlatformSubscriptionPaymentConfig } from '../../../../lib/subscriptions/platformPaymentConfig'
 import { savePlatformSubscriptionPaymentConfig } from '../actions'
 
@@ -84,7 +85,7 @@ export default function PlatformSubscriptionPaymentConfigForm({ config }: { conf
       </div>
     </section>
     {saveMessage && <p role="status" style={{ margin: 0, color: saveMessage.startsWith('Unable') ? 'var(--color-danger)' : 'var(--color-success)', fontSize: 13 }}>{saveMessage}</p>}
-    <button type="submit" disabled={saving} className="btn-primary" style={{ alignSelf: 'start', borderRadius: 9, padding: '10px 15px', opacity: saving ? 0.7 : 1 }}>{saving ? 'Saving...' : 'Save payment options and support contacts'}</button>
+    <button type="submit" disabled={saving} aria-busy={saving} className="btn-primary inline-flex items-center gap-2" style={{ alignSelf: 'start', borderRadius: 9, padding: '10px 15px', opacity: saving ? 0.7 : 1 }}>{saving ? <><LoaderCircle size={15} className="animate-spin" />Saving…</> : 'Save payment options and support contacts'}</button>
   </form>
 }
 

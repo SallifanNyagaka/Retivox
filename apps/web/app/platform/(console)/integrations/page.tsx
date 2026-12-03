@@ -2,6 +2,7 @@ import { Badge } from '../../../../components/ui/Badge'
 import { Card, CardHeader } from '../../../../components/ui/Card'
 import { createServiceRoleClient } from '../../../../lib/supabase/admin'
 import { reviewIntegrationSetupRequest, setBusinessIntegrationSetupFeeOverride } from '../actions'
+import { PlatformSubmitButton } from '../PlatformSubmitButton'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,7 +37,7 @@ export default async function PlatformIntegrationRequestsPage() {
               <label style={labelStyle}>Payment reference<input name="setupPaymentReference" maxLength={120} defaultValue={request.setup_payment_reference ?? ''} placeholder="Required when marked paid" style={inputStyle} /></label>
               <label style={labelStyle}>Customer-visible update<textarea name="customerUpdate" rows={2} maxLength={2000} defaultValue={request.customer_update} placeholder="Shown to the business" style={{ ...inputStyle, height: 'auto', padding: 9 }} /></label>
               <label className="md:col-span-2" style={labelStyle}>Private internal notes<textarea name="adminNotes" rows={2} defaultValue={request.admin_notes} placeholder="Visible only to platform operators" style={{ ...inputStyle, height: 'auto', padding: 9 }} /></label>
-              <button type="submit" className="btn-primary" style={{ justifySelf: 'start', borderRadius: 8, padding: '8px 13px' }}>Save request</button>
+              <PlatformSubmitButton pendingText="Saving request…" className="btn-primary" style={{ justifySelf: 'start', borderRadius: 8, padding: '8px 13px' }}>Save request</PlatformSubmitButton>
             </form>
             <details style={{ marginTop: 12 }}>
               <summary style={{ cursor: 'pointer', color: 'var(--color-text-primary)', fontSize: 12, fontWeight: 750 }}>Business assisted setup fee override</summary>
@@ -46,7 +47,7 @@ export default async function PlatformIntegrationRequestsPage() {
                 <label style={labelStyle}>Custom fee<input name="overrideFee" type="number" min="0" step="0.01" defaultValue={override?.fee ?? request.quoted_fee ?? setupConfig?.default_setup_fee ?? 0} style={inputStyle} /></label>
                 <label style={labelStyle}>Currency<input name="overrideCurrency" minLength={3} maxLength={3} defaultValue={override?.currency ?? request.currency ?? setupConfig?.currency ?? 'KES'} style={inputStyle} /></label>
                 <label style={labelStyle}>Reason<input name="overrideReason" minLength={3} maxLength={500} defaultValue={override?.reason ?? ''} placeholder="Required for a custom fee" style={inputStyle} /></label>
-                <button type="submit" className="btn-outline" style={{ justifySelf: 'start', borderRadius: 8, padding: '8px 13px' }}>Save fee rule</button>
+                <PlatformSubmitButton pendingText="Saving fee rule…" className="btn-outline" style={{ justifySelf: 'start', borderRadius: 8, padding: '8px 13px' }}>Save fee rule</PlatformSubmitButton>
               </form>
               <p style={{ margin: '7px 0 0', color: 'var(--color-text-muted)', fontSize: 11 }}>{override ? `Current custom fee: ${override.currency} ${Number(override.fee).toFixed(2)} · ${override.reason}` : 'No override. New requests use the platform standard fee.'}</p>
             </details>

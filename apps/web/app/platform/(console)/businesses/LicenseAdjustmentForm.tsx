@@ -1,6 +1,7 @@
 'use client'
 
 import { useActionState, useState } from 'react'
+import { LoaderCircle } from 'lucide-react'
 import { applyPlatformLicenseAdjustment } from '../actions'
 import type { PlatformLicenseAdjustmentState } from './license-adjustment-types'
 
@@ -153,7 +154,7 @@ export default function LicenseAdjustmentForm({
         disabled={isPending || (needsPlan && plans.length === 0)}
         style={{ padding: '8px 12px', borderRadius: 8, opacity: isPending ? 0.65 : 1 }}
       >
-        {isPending ? 'Applying license change…' : 'Apply change'}
+        {isPending ? <><LoaderCircle size={14} className="mr-2 inline animate-spin" />Applying license change…</> : 'Apply change'}
       </button>
     </form>
   )

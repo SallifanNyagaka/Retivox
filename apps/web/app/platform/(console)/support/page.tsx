@@ -2,6 +2,7 @@ import { Badge } from '../../../../components/ui/Badge'
 import { Card, CardHeader } from '../../../../components/ui/Card'
 import { createServiceRoleClient } from '../../../../lib/supabase/admin'
 import { reviewCustomerSupportTicket } from '../actions'
+import { PlatformSubmitButton } from '../PlatformSubmitButton'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,7 +35,7 @@ export default async function PlatformSupportPage({ searchParams }: { searchPara
 
   return <div className="flex flex-col gap-5">
     <header className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="m-0 text-2xl font-bold" style={{ color: 'var(--color-text-primary)' }}>Customer support</h1><p className="mb-0 mt-1 text-sm" style={{ color: 'var(--color-text-muted)' }}>Respond to customer requests. Private notes are never shown in the customer portal.</p></div><Badge variant={visibleCount ? 'warning' : 'success'}>{visibleCount} unresolved in this view</Badge></header>
-    <Card padding="md"><form method="get" className="grid gap-2 sm:grid-cols-[1fr_220px_auto]"><input name="q" defaultValue={params.q} placeholder="Search request subjects" aria-label="Search support requests" style={inputStyle} /><select name="status" defaultValue={params.status ?? ''} aria-label="Filter by status" style={inputStyle}><option value="">All statuses</option>{allowedStatuses.map((status) => <option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}</select><button className="btn-outline rounded-lg px-4 py-2 text-sm">Filter</button></form></Card>
+    <Card padding="md"><form method="get" className="grid gap-2 sm:grid-cols-[1fr_220px_auto]"><input name="q" defaultValue={params.q} placeholder="Search request subjects" aria-label="Search support requests" style={inputStyle} /><select name="status" defaultValue={params.status ?? ''} aria-label="Filter by status" style={inputStyle}><option value="">All statuses</option>{allowedStatuses.map((status) => <option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}</select><PlatformSubmitButton pendingText="Loading requests…" className="btn-outline rounded-lg px-4 py-2 text-sm">Filter</PlatformSubmitButton></form></Card>
     <div className="grid gap-4">{(tickets ?? []).map((ticket) => {
       const business = Array.isArray(ticket.businesses) ? ticket.businesses[0] : ticket.businesses
       const requester = ticket.requester_id ? requesterById.get(ticket.requester_id) : null
@@ -51,7 +52,7 @@ export default async function PlatformSupportPage({ searchParams }: { searchPara
           {assigned ? <p className="self-center text-xs" style={{ color: 'var(--color-text-muted)' }}>Assigned to {assigned.name}</p> : <span />}
           <label className="md:col-span-2" style={labelStyle}>Customer-visible reply<textarea name="reply" rows={3} maxLength={10000} placeholder="This will be visible to the customer and create an in-app notification." style={{ ...inputStyle, height: 'auto', padding: 9 }} /></label>
           <label className="md:col-span-2" style={labelStyle}>Private internal note<textarea name="internalNote" rows={3} maxLength={10000} placeholder="Only platform operators can see this note." style={{ ...inputStyle, height: 'auto', padding: 9 }} /></label>
-          <button className="btn-primary w-fit rounded-lg px-4 py-2">Save support update</button>
+          <PlatformSubmitButton pendingText="Saving update…" className="btn-primary w-fit rounded-lg px-4 py-2">Save support update</PlatformSubmitButton>
         </form>
       </Card>
     })}

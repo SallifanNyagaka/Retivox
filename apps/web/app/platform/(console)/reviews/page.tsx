@@ -3,6 +3,7 @@ import { Card, CardHeader } from '../../../../components/ui/Card'
 import { createServiceRoleClient } from '../../../../lib/supabase/admin'
 import { requirePlatformUser } from '../../../../lib/platform/auth'
 import { approveLoginReview, rejectLoginReview } from './actions'
+import { PlatformSubmitButton } from '../PlatformSubmitButton'
 
 export const dynamic = 'force-dynamic'
 
@@ -171,13 +172,13 @@ export default async function PlatformReviewsPage() {
                     <div className="flex flex-col gap-3" style={{ marginTop: 14 }}>
                       <form action={approveLoginReview}>
                         <input type="hidden" name="reviewId" value={review.id} />
-                        <button
-                          type="submit"
+                        <PlatformSubmitButton
+                          pendingText="Publishing…"
                           className="btn-primary"
                           style={{ padding: '8px 14px', borderRadius: 8, width: '100%' }}
                         >
                           Approve and publish
-                        </button>
+                        </PlatformSubmitButton>
                       </form>
 
                       <form action={rejectLoginReview} className="flex flex-col gap-2">
@@ -197,13 +198,13 @@ export default async function PlatformReviewsPage() {
                             resize: 'vertical',
                           }}
                         />
-                        <button
-                          type="submit"
+                        <PlatformSubmitButton
+                          pendingText="Rejecting…"
                           className="btn-danger"
                           style={{ padding: '8px 14px', borderRadius: 8 }}
                         >
                           Reject
-                        </button>
+                        </PlatformSubmitButton>
                       </form>
                     </div>
                   )}

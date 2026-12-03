@@ -2,6 +2,7 @@ import { Badge } from '../../../../components/ui/Badge'
 import { Card, CardHeader } from '../../../../components/ui/Card'
 import { createServiceRoleClient } from '../../../../lib/supabase/admin'
 import { createSubscriptionPlan, updateSubscriptionPlan } from '../actions'
+import { PlatformSubmitButton } from '../PlatformSubmitButton'
 
 export const dynamic = 'force-dynamic'
 
@@ -156,9 +157,9 @@ export default async function PlatformPricingPage() {
                 Available for billing
               </label>
 
-              <button type="submit" className="btn-primary" style={{ borderRadius: 10, padding: '10px 16px', justifySelf: 'start' }}>
+              <PlatformSubmitButton pendingText="Saving package…" className="btn-primary" style={{ borderRadius: 10, padding: '10px 16px', justifySelf: 'start' }}>
                 Save package
-              </button>
+              </PlatformSubmitButton>
             </form>
           </Card>
         ))}
@@ -181,7 +182,7 @@ export default async function PlatformPricingPage() {
             <label className="flex items-center gap-2" style={{ fontSize: 13 }}><input name="yearlyEnabled" type="checkbox" defaultChecked /> Yearly</label>
             <label className="flex items-center gap-2" style={{ fontSize: 13 }}><input name="lifetimeEnabled" type="checkbox" /> Lifetime</label>
           </div>
-          <button type="submit" className="btn-primary" style={{ borderRadius: 10, padding: '10px 16px', justifySelf: 'start' }}>Create package</button>
+          <PlatformSubmitButton pendingText="Creating package…" className="btn-primary" style={{ borderRadius: 10, padding: '10px 16px', justifySelf: 'start' }}>Create package</PlatformSubmitButton>
         </form>
       </Card>
     </div>
