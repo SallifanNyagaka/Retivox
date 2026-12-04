@@ -1,12 +1,24 @@
+﻿import java.util.Properties
+
 plugins {
     id("com.android.application")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val playStoreRelease = System.getenv("RETIVOX_PLAY_RELEASE") == "true"
+val uploadKeyPropertiesFile = rootProject.file("key.properties")
+val uploadKeyProperties = Properties().apply {
+    if (uploadKeyPropertiesFile.isFile) uploadKeyPropertiesFile.inputStream().use(::load)
+}
+val uploadKeyFields = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val hasUploadKey = uploadKeyFields.all { !uploadKeyProperties.getProperty(it).isNullOrBlank() }
+if (playStoreRelease && !hasUploadKey) {
+    throw GradleException("Google Play build requires the existing upload signing configuration in android/key.properties. No debug-signed AAB will be produced.")
 }
 
 android {
     namespace = "com.retivox.retivox_client"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = if (playStoreRelease) maxOf(flutter.compileSdkVersion, 36) else flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -15,25 +27,27 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.retivox.retivox_client"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
-        // flag during build.
+        targetSdk = if (playStoreRelease) 36 else flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    if (playStoreRelease) {
+        signingConfigs.create("retivoxUpload") {
+            storeFile = rootProject.file(uploadKeyProperties.getProperty("storeFile"))
+            storePassword = uploadKeyProperties.getProperty("storePassword")
+            keyAlias = uploadKeyProperties.getProperty("keyAlias")
+            keyPassword = uploadKeyProperties.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Standard local release APKs retain the established debug signing behavior.
+            // A Play distribution build must have a configured protected upload key.
+            signingConfig = if (playStoreRelease) signingConfigs.getByName("retivoxUpload") else signingConfigs.getByName("debug")
         }
     }
 }

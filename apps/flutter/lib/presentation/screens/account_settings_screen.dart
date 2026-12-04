@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
@@ -5,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/auth/retivox_user.dart';
 import '../../features/dashboard/dashboard_repository.dart';
+import '../../core/services/windows_update_service.dart';
+import '../widgets/windows_update_dialog.dart';
 import 'business_payment_settings_panel.dart';
 import 'subscription_management_card.dart';
 
@@ -17,6 +21,8 @@ class AccountSettingsScreen extends StatefulWidget {
     required this.onSignOut,
     required this.pendingSales,
     required this.onSyncPendingSales,
+    required this.onCheckForUpdates,
+    required this.onDismissUpdate,
     super.key,
   });
 
@@ -27,6 +33,8 @@ class AccountSettingsScreen extends StatefulWidget {
   final VoidCallback onSignOut;
   final int pendingSales;
   final Future<void> Function() onSyncPendingSales;
+  final Future<WindowsUpdateRelease?> Function() onCheckForUpdates;
+  final Future<void> Function(String version) onDismissUpdate;
 
   @override
   State<AccountSettingsScreen> createState() => _AccountSettingsScreenState();
@@ -107,6 +115,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               ),
             )
           else ...[
+            if (Platform.isWindows) _windowsUpdateCard(context),
+            if (Platform.isWindows) const SizedBox(height: 16),
             _cacheLabel(context, result.data!),
             const SizedBox(height: 16),
             _profileCard(context, result.data!.rows.single),
@@ -158,7 +168,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                 leading: const Icon(Icons.logout),
                 title: const Text('Sign out'),
                 subtitle: const Text(
-                  'Signing out clears this account’s offline access on this computer.',
+                  'Signing out clears this accountâ€™s offline access on this computer.',
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: widget.onSignOut,
@@ -178,6 +188,29 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     );
   }
 
+  Widget _windowsUpdateCard(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.system_update_alt_outlined),
+        title: const Text('Application updates'),
+        subtitle: const Text('Check official stable Windows releases. Updates are downloaded and installed only when you choose.'),
+        trailing: OutlinedButton(
+          onPressed: () async {
+            final release = await widget.onCheckForUpdates();
+            if (!context.mounted) return;
+            if (release == null) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No newer stable Windows release was found, or GitHub could not be reached.')));
+              return;
+            }
+            await showWindowsUpdateDialog(context: context, release: release, onRemindLater: widget.onDismissUpdate);
+          },
+          child: const Text('Check now'),
+        ),
+        iconColor: theme.colorScheme.primary,
+      ),
+    );
+  }
   Widget _ownerDangerZone(BuildContext context) {
     final theme = Theme.of(context);
     final passwordSession = widget.repository.isPasswordAuthenticatedSession(
@@ -361,7 +394,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                             )
                           : const Icon(Icons.sync),
                       label: Text(
-                        syncing ? 'Syncing saved sales…' : 'Sync pending sales',
+                        syncing ? 'Syncing saved salesâ€¦' : 'Sync pending sales',
                       ),
                     ),
                   ],
@@ -531,8 +564,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
         const SizedBox(width: 8),
         Text(
           snapshot.isCached
-              ? 'Showing saved account information${timestamp == null ? '' : ' · last refreshed ${DateFormat.yMMMd().add_jm().format(timestamp)}'}'
-              : 'Showing latest account information${timestamp == null ? '' : ' · refreshed ${DateFormat.yMMMd().add_jm().format(timestamp)}'}',
+              ? 'Showing saved account information${timestamp == null ? '' : ' Â· last refreshed ${DateFormat.yMMMd().add_jm().format(timestamp)}'}'
+              : 'Showing latest account information${timestamp == null ? '' : ' Â· refreshed ${DateFormat.yMMMd().add_jm().format(timestamp)}'}',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
@@ -966,7 +999,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
         SizedBox(width: 140, child: Text(label)),
         Expanded(
           child: SelectableText(
-            rawValue == null || rawValue.trim().isEmpty ? '—' : rawValue,
+            rawValue == null || rawValue.trim().isEmpty ? 'â€”' : rawValue,
           ),
         ),
       ],
@@ -974,7 +1007,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   );
 
   String _capitalize(String? value) {
-    if (value == null || value.isEmpty) return '—';
+    if (value == null || value.isEmpty) return 'â€”';
     return value[0].toUpperCase() + value.substring(1);
   }
 }

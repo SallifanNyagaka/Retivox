@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { PlatformSubmitButton } from './PlatformSubmitButton'
 import {
-  Activity, Archive, Bell, Building2, ChevronRight, Clock3, CreditCard,
+  Activity, Archive, Bell, Building2, ChevronRight, Clock3, CreditCard, Download,
   LayoutDashboard, LifeBuoy, LogOut, Mail, Menu, Moon, PanelLeftClose,
   PanelLeftOpen, Search, Settings, ShieldCheck, Sun, Tags, TrendingUp,
   Users, Wrench, X,
@@ -35,6 +35,7 @@ const primaryGroups: NavGroup[] = [
     { href: '/platform/dormant', label: 'Dormancy', icon: Clock3 },
   ] },
   { label: 'Administration', items: [
+    { href: '/platform/releases', label: 'Application releases', icon: Download },
     { href: '/platform/settings', label: 'Platform settings', icon: Settings },
     { href: '/platform/login-attempts', label: 'Login security', icon: ShieldCheck },
     { href: '/platform/account-history', label: 'Audit history', icon: Archive },
@@ -55,7 +56,7 @@ const breadcrumbLabels: Record<string, string> = {
   pricing: 'Plans and pricing', promotions: 'Promotions', integrations: 'Service requests',
   support: 'Customer support', communications: 'Communications', settings: 'Platform settings',
   dormant: 'Dormancy', reviews: 'Reviews', 'login-attempts': 'Login security',
-  'account-history': 'Audit history',
+  'account-history': 'Audit history', releases: 'Application releases',
 }
 
 function Breadcrumbs({ pathname, search }: { pathname: string; search: string }) {
@@ -182,14 +183,14 @@ export default function PlatformConsoleShell({
         </section>)}
       </nav>
       <div className="platform-sidebar-account">
-        <div className="platform-profile" title={`${user.name} · ${user.email} · ${user.role}`}>
+        <div className="platform-profile" title={`${user.name} Â· ${user.email} Â· ${user.role}`}>
           <span className="platform-avatar" aria-hidden="true">{user.name.slice(0,1).toUpperCase()}</span>
-          <span className="platform-profile-copy" title={`${user.name} · ${user.email}`}>
+          <span className="platform-profile-copy" title={`${user.name} Â· ${user.email}`}>
             <strong>{user.name}</strong><small>{user.email}</small><span>{user.role}</span>
           </span>
         </div>
         <form action={logoutAction} className="platform-logout-form">
-          <PlatformSubmitButton title="Sign out" aria-label="Sign out" pendingText="Signing out…" className="platform-logout"><LogOut size={17} /><span>Sign out</span></PlatformSubmitButton>
+          <PlatformSubmitButton title="Sign out" aria-label="Sign out" pendingText="Signing outâ€¦" className="platform-logout"><LogOut size={17} /><span>Sign out</span></PlatformSubmitButton>
         </form>
       </div>
     </aside>
@@ -202,7 +203,7 @@ export default function PlatformConsoleShell({
         <form action="/platform/businesses" className="platform-global-search">
           <Search size={17} aria-hidden="true" />
           <input name="search" aria-label="Search businesses and users" placeholder="Search businesses or users" />
-          <PlatformSubmitButton aria-label="Search businesses and users" title="Search" pendingText="…" className="platform-search-submit">Search</PlatformSubmitButton>
+          <PlatformSubmitButton aria-label="Search businesses and users" title="Search" pendingText="â€¦" className="platform-search-submit">Search</PlatformSubmitButton>
         </form>
         <div className="platform-topbar-actions">
           <Link href="/platform/support" aria-label={`Platform notifications${supportCount ? `, ${supportCount} open support requests` : ''}`} title="Notifications" className="platform-icon-button">
@@ -210,7 +211,7 @@ export default function PlatformConsoleShell({
           </Link>
           <button type="button" onClick={toggleTheme} aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'} title={dark ? 'Light theme' : 'Dark theme'} className="platform-icon-button">{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
         </div>
-        <div className="platform-topbar-profile" title={`${user.name} · ${user.email}`}>
+        <div className="platform-topbar-profile" title={`${user.name} Â· ${user.email}`}>
           <span>{user.name}</span><small>{user.role}</small>
         </div>
       </header>

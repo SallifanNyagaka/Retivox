@@ -1,0 +1,52 @@
+﻿# Retivox release guide
+
+Retivox remains one monorepo and one Next.js deployment with Flutter clients and the existing Supabase backend. The Next.js root route is the public website; `/app` enters the web application at `/login`. Existing platform, authentication, API, callback and PWA routes remain on the same origin. The PWA manifest starts at `/login` so the public home page does not replace an installed business app's start screen.
+
+## Public routes
+
+- `/`: marketing site.
+- `/app`, `/login`, `/register`: web application entry/authentication.
+- `/platform`: Retivox platform console.
+- `/pricing`, `/downloads`, `/support`, `/privacy`, `/terms`, `/account-deletion`: public information and distribution pages.
+- `/api/public/releases`: sanitized cached release metadata for public consumers.
+
+Pricing and enabled support contact fields are read from existing platform configuration and cached briefly. Windows release assets are read from stable GitHub Releases; configure `RETIVOX_PUBLIC_RELEASE_REPOSITORY=owner/repo` on Vercel and at native build time if the release repository changes. Set `NEXT_PUBLIC_SITE_URL` after a future domain change. Set `NEXT_PUBLIC_GOOGLE_PLAY_URL` only after the Play listing is public.
+
+## Windows x64
+
+1. Set `apps/flutter/pubspec.yaml` version as `major.minor.patch+monotonicBuildNumber`.
+2. Keep `apps/flutter/.env` limited to public client config: Supabase project URL, publishable/anon key and optional Retivox web API URL. Never put a service-role key, provider secret or GitHub token in a native build.
+3. Run `apps/flutter/build_windows_installer.ps1`. It builds the release bundle, packages it with Inno Setup 6 to `apps/flutter/dist/windows/retivox-windows-x64-{version}-setup.exe`, and writes a SHA-256 sidecar.
+4. The installer uses the existing `%LOCALAPPDATA%\Retivox` install path, does not request administrator rights, and does not package or remove `.env` or application data. It does not force-close a running app; close Retivox before upgrading. Verify the artifact and install/upgrade on a clean test profile before public release.
+5. Windows installers are unsigned unless a trusted Authenticode certificate is configured. SHA-256 detects accidental corruption but does not prove publisher identity.
+6. Before commercial distribution, review Inno Setup's current commercial licensing terms. Obtain the appropriate license or switch to a packaging tool licensed for this use before publishing an installer produced with it.
+7. Create a stable GitHub Release tag matching the app version (for example `v0.1.0`) and attach exactly `retivox-windows-x64-{version}-setup.exe` plus its `.sha256` file. Use drafts/prereleases for testing; the website/updater ignores those.
+
+The Windows client checks the public GitHub Releases API asynchronously at startup and at most every 24 hours, with a manual Settings check. It caches the last result, compares semantic versions, ignores pre-releases and validates that the x64 installer URL belongs to the configured repository. It opens the official release download in the browser; it does not download, execute or silently install updates. Close the app before applying an update so an active sale is not interrupted.
+
+## Android / Google Play
+
+- Keep package ID `com.retivox.retivox_client`; bump version code monotonically for every Play submission.
+- Build a signed AAB with `apps/flutter/build_mobile.ps1 -Distribution play -Target appbundle`. It requires the existing upload key values in ignored local `apps/flutter/android/key.properties`. Never commit that file or a keystore. If the original Play upload key is unavailable, stop and recover it through Play Console; do not create an unrelated key.
+- Play distribution target API is 36. The Play-only compile flag creates an access-only subscription screen, removes subscription purchase actions and the external registration link, while retaining customer checkout for physical goods/services. No Play submission or Google Play Billing has been implemented.
+- Google Play App Signing should hold the app signing key; the local protected key is only the upload key. Existing debug-signed local APKs cannot establish this identity.
+- The Android release APK may be built for controlled local testing, but Play publication requires the signed AAB and completed policy/reviewer materials.
+
+## Play listing readiness
+
+Draft copy, policy checklist and unresolved declaration items are in `docs/google-play-release.md`. Capture screenshots from the actual release build with synthetic data. Do not submit the draft Data safety answers until the owner confirms processor contracts, retention, business/customer data handling and the final legal contact. Account deletion must remain accessible in-app for supported accounts and via the public `/account-deletion` request page.
+
+## Vercel dependencies and future domain
+
+Flutter clients still depend on Vercel-hosted Retivox APIs for session/profile, sales, business payment, account lifecycle and other web API operations, in addition to Supabase directly. The deployed web API URL remains `https://retivox.vercel.app` by default. A future domain transition must preserve this API host until existing clients can be migrated compatibly.
+
+Before adding a domain: configure it on the existing Vercel project; set `NEXT_PUBLIC_SITE_URL`; update Supabase Auth redirect allowlists; verify M-Pesa and other provider callbacks; update published privacy, terms, deletion and support URLs; update `RETIVOX_WEB_API_URL` in native release configuration; verify app links/deep links; update PWA manifest/service worker only after preserving the old origin's offline records; then update Play listing and GitHub release links. Keep the old origin available during transition and do not redirect an installed PWA until pending local transactions have synced.
+
+## Release checks
+
+- Use only synthetic accounts/businesses and synthetic screenshot data.
+- Check public routes, authenticated web login, PWA start/offline behavior, pricing/contact publication, account deletion, and platform release metadata.
+- Scan release files for secrets; inspect the final Windows bundle and signed Android bundle. Public Supabase publishable keys are expected; service-role/provider/signing secrets are not.
+- Do not apply a migration for this website/distribution work; none is required.
+- Vercel Hobby is retained for development/non-commercial testing. Confirm hosting plan suitability before commercial operations; no plan upgrade or new hosting project is part of this release.
+- Publishing to Google Play requires explicit confirmation and completed owner/policy review.

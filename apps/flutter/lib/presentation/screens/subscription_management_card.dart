@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/auth/retivox_user.dart';
+import '../../core/config/app_config.dart';
 import '../../features/dashboard/dashboard_repository.dart';
 
 class SubscriptionManagementCard extends StatefulWidget {
@@ -51,6 +52,7 @@ class _SubscriptionManagementCardState
   }
 
   Future<void> _submit() async {
+    if (retivoxPlayStoreDistribution) return;
     final snapshot = await _snapshot;
     final plans = _rows(snapshot['plans']);
     final subscription = _map(snapshot['subscription']);
@@ -88,21 +90,40 @@ class _SubscriptionManagementCardState
       );
       return;
     }
-    final paymentConfig = _map(snapshot['paymentConfig']) ?? const <String, dynamic>{};
+    final paymentConfig =
+        _map(snapshot['paymentConfig']) ?? const <String, dynamic>{};
     final options = _rows(paymentConfig['manual_payment_options'])
-        .where((item) => item['active'] == true).toList();
-    final features = _map(selectedPlan['features']) ?? const <String, dynamic>{};
+        .where((item) => item['active'] == true)
+        .toList();
+    final features =
+        _map(selectedPlan['features']) ?? const <String, dynamic>{};
     final paymentMethods = features['payment_methods'];
-    final canPrompt = billingInterval != 'lifetime' && paymentMethods is List &&
-        (paymentMethods.contains('daraja_stk') || paymentMethods.contains('mpesa_stk'));
-    final selectedOption = options.where((item) => item['id'] == _paymentOptionId).firstOrNull;
-    final fallbackPaymentMethod = selectedOption?['method']?.toString() ??
-        options.firstOrNull?['method']?.toString() ?? '';
+    final canPrompt =
+        billingInterval != 'lifetime' &&
+        paymentMethods is List &&
+        (paymentMethods.contains('daraja_stk') ||
+            paymentMethods.contains('mpesa_stk'));
+    final selectedOption = options
+        .where((item) => item['id'] == _paymentOptionId)
+        .firstOrNull;
+    final fallbackPaymentMethod =
+        selectedOption?['method']?.toString() ??
+        options.firstOrNull?['method']?.toString() ??
+        '';
     final paymentMethod = _paymentMethod == 'mpesa_stk' && !canPrompt
         ? fallbackPaymentMethod
         : _paymentMethod;
-    final paymentOptionId = selectedOption?['id']?.toString() ??
-        (paymentMethod == 'mpesa_stk' ? '' : options.firstWhere((item) => item['method'] == paymentMethod, orElse: () => const {})['id']?.toString() ?? '');
+    final paymentOptionId =
+        selectedOption?['id']?.toString() ??
+        (paymentMethod == 'mpesa_stk'
+            ? ''
+            : options
+                      .firstWhere(
+                        (item) => item['method'] == paymentMethod,
+                        orElse: () => const {},
+                      )['id']
+                      ?.toString() ??
+                  '');
     if (paymentMethod == 'mpesa_stk' && _phone.text.trim().isEmpty) {
       _notify('Enter the Safaricom phone number for the M-Pesa prompt.');
       return;
@@ -112,7 +133,9 @@ class _SubscriptionManagementCardState
       return;
     }
     if (paymentMethod != 'mpesa_stk' && paymentOptionId.isEmpty) {
-      _notify('No manual subscription payment option is available. Contact Retivox support.');
+      _notify(
+        'No manual subscription payment option is available. Contact Retivox support.',
+      );
       return;
     }
 
@@ -147,13 +170,69 @@ class _SubscriptionManagementCardState
     }
   }
 
+  Widget _accessOnlyCard(Map<String, dynamic> snapshot) {
+    final theme = Theme.of(context);
+    final business = _map(snapshot['business']);
+    final subscription = _map(snapshot['subscription']);
+    final plans = _rows(snapshot['plans']);
+    final planKey =
+        subscription?['plan']?.toString() ??
+        business?['subscription_plan']?.toString() ??
+        'trial';
+    final status =
+        business?['subscription_status']?.toString() ??
+        subscription?['status']?.toString() ??
+        'Unknown status';
+    final periodEnd = subscription?['current_period_end']?.toString();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Subscription access',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Refresh subscription',
+                  onPressed: _refresh,
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${_planName(plans, planKey)} · $status',
+              style: theme.textTheme.titleMedium,
+            ),
+            if (periodEnd != null && periodEnd.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              Text('Current access period ends ${_formatDate(periodEnd)}'),
+            ],
+            const SizedBox(height: 14),
+            const Text(
+              'This Google Play edition is for accessing an entitlement already associated with your Retivox account. Subscription purchase and plan changes are not available in this app edition.',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _notify(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  static List<(Uri, String, IconData)> _supportLinks(Map<String, dynamic> config) {
+  static List<(Uri, String, IconData)> _supportLinks(
+    Map<String, dynamic> config,
+  ) {
     final links = <(Uri, String, IconData)>[];
     final phone = config['support_phone']?.toString().trim() ?? '';
     final email = config['support_email']?.toString().trim() ?? '';
@@ -164,15 +243,26 @@ class _SubscriptionManagementCardState
       links.add((Uri(scheme: 'tel', path: dial), 'Call', Icons.call_outlined));
       links.add((Uri(scheme: 'sms', path: dial), 'Text', Icons.sms_outlined));
     }
-    if (email.isNotEmpty) links.add((Uri(scheme: 'mailto', path: email), 'Email support', Icons.email_outlined));
+    if (email.isNotEmpty)
+      links.add((
+        Uri(scheme: 'mailto', path: email),
+        'Email support',
+        Icons.email_outlined,
+      ));
     if (whatsapp.isNotEmpty) {
       var digits = whatsapp.replaceAll(RegExp(r'\D'), '');
       if (digits.startsWith('0')) digits = '254${digits.substring(1)}';
-      if (digits.isNotEmpty) links.add((Uri.parse('https://wa.me/$digits'), 'WhatsApp', Icons.chat_outlined));
+      if (digits.isNotEmpty)
+        links.add((
+          Uri.parse('https://wa.me/$digits'),
+          'WhatsApp',
+          Icons.chat_outlined,
+        ));
     }
     if (website.isNotEmpty) {
       final uri = Uri.tryParse(website);
-      if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) links.add((uri, 'Support website', Icons.open_in_new));
+      if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http'))
+        links.add((uri, 'Support website', Icons.open_in_new));
     }
     return links;
   }
@@ -226,16 +316,19 @@ class _SubscriptionManagementCardState
             ),
           );
         }
+        if (retivoxPlayStoreDistribution) return _accessOnlyCard(result.data!);
 
         final snapshot = result.data!;
         final business = _map(snapshot['business']);
         final subscription = _map(snapshot['subscription']);
         final plans = _rows(snapshot['plans']);
         final payments = _rows(snapshot['paymentRequests']);
-        final paymentConfig = _map(snapshot['paymentConfig']) ?? const <String, dynamic>{};
+        final paymentConfig =
+            _map(snapshot['paymentConfig']) ?? const <String, dynamic>{};
         final support = _supportLinks(paymentConfig);
         final manualOptions = _rows(paymentConfig['manual_payment_options'])
-            .where((item) => item['active'] == true).toList();
+            .where((item) => item['active'] == true)
+            .toList();
         final activePlan =
             subscription?['plan']?.toString() ??
             business?['subscription_plan']?.toString() ??
@@ -255,19 +348,32 @@ class _SubscriptionManagementCardState
           (plan) => plan['plan_key'] == selectedPlanKey,
         );
         final selected = selectedPlan.isEmpty ? null : selectedPlan.first;
-        final selectedFeatures = _map(selected?['features']) ?? const <String, dynamic>{};
+        final selectedFeatures =
+            _map(selected?['features']) ?? const <String, dynamic>{};
         final allowedMethods = selectedFeatures['payment_methods'];
-        final canPrompt = billingInterval != 'lifetime' && allowedMethods is List &&
-            (allowedMethods.contains('daraja_stk') || allowedMethods.contains('mpesa_stk'));
-        final selectedOption = manualOptions.where((item) => item['id'] == _paymentOptionId).firstOrNull;
-        final fallbackPaymentMethod = selectedOption?['method']?.toString() ??
-            manualOptions.firstOrNull?['method']?.toString() ?? '';
-        final effectivePaymentMethod = _paymentMethod == 'mpesa_stk' && !canPrompt
+        final canPrompt =
+            billingInterval != 'lifetime' &&
+            allowedMethods is List &&
+            (allowedMethods.contains('daraja_stk') ||
+                allowedMethods.contains('mpesa_stk'));
+        final selectedOption = manualOptions
+            .where((item) => item['id'] == _paymentOptionId)
+            .firstOrNull;
+        final fallbackPaymentMethod =
+            selectedOption?['method']?.toString() ??
+            manualOptions.firstOrNull?['method']?.toString() ??
+            '';
+        final effectivePaymentMethod =
+            _paymentMethod == 'mpesa_stk' && !canPrompt
             ? fallbackPaymentMethod
             : _paymentMethod;
-        final selectedOptionForMethod = selectedOption != null && selectedOption['method'] == effectivePaymentMethod
+        final selectedOptionForMethod =
+            selectedOption != null &&
+                selectedOption['method'] == effectivePaymentMethod
             ? selectedOption
-            : manualOptions.where((item) => item['method'] == effectivePaymentMethod).firstOrNull;
+            : manualOptions
+                  .where((item) => item['method'] == effectivePaymentMethod)
+                  .firstOrNull;
         final paymentSelectorValue = effectivePaymentMethod == 'mpesa_stk'
             ? 'mpesa_stk'
             : selectedOptionForMethod?['id']?.toString();
@@ -298,7 +404,8 @@ class _SubscriptionManagementCardState
           currency: currency,
           now: DateTime.now(),
         );
-        final amountDue = ((amount - credit).clamp(0, amount) * 100).round() / 100;
+        final amountDue =
+            ((amount - credit).clamp(0, amount) * 100).round() / 100;
 
         return Card(
           child: Padding(
@@ -323,7 +430,7 @@ class _SubscriptionManagementCardState
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '${_planName(plans, activePlan)} · ${business?['subscription_status'] ?? subscription?['status'] ?? 'Unknown status'}',
+                  '${_planName(plans, activePlan)} Â· ${business?['subscription_status'] ?? subscription?['status'] ?? 'Unknown status'}',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 if (subscription?['current_period_end'] != null) ...[
@@ -335,7 +442,7 @@ class _SubscriptionManagementCardState
                 if (subscription?['next_plan_key'] != null) ...[
                   const SizedBox(height: 4),
                   Text(
-                    'Pending plan: ${_planName(plans, subscription!['next_plan_key'].toString())} · awaits payment verification.',
+                    'Pending plan: ${_planName(plans, subscription!['next_plan_key'].toString())} Â· awaits payment verification.',
                   ),
                 ],
                 const Divider(height: 28),
@@ -502,10 +609,16 @@ class _SubscriptionManagementCardState
                         value: 'mpesa_stk',
                         child: Text('M-Pesa prompt'),
                       ),
-                    ...manualOptions.map((option) => DropdownMenuItem(
-                      value: option['id']?.toString(),
-                      child: Text(option['label']?.toString() ?? option['method']?.toString() ?? 'Manual payment'),
-                    )),
+                    ...manualOptions.map(
+                      (option) => DropdownMenuItem(
+                        value: option['id']?.toString(),
+                        child: Text(
+                          option['label']?.toString() ??
+                              option['method']?.toString() ??
+                              'Manual payment',
+                        ),
+                      ),
+                    ),
                   ],
                   onChanged: _saving
                       ? null
@@ -516,9 +629,12 @@ class _SubscriptionManagementCardState
                                 _paymentMethod = 'mpesa_stk';
                                 _paymentOptionId = '';
                               } else {
-                                final option = manualOptions.where((item) => item['id'] == value).firstOrNull;
+                                final option = manualOptions
+                                    .where((item) => item['id'] == value)
+                                    .firstOrNull;
                                 if (option != null) {
-                                  _paymentMethod = option['method']?.toString() ?? 'other';
+                                  _paymentMethod =
+                                      option['method']?.toString() ?? 'other';
                                   _paymentOptionId = value;
                                 }
                               }
@@ -543,19 +659,49 @@ class _SubscriptionManagementCardState
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(12),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(selectedOptionForMethod['label']?.toString() ?? 'Payment details', style: Theme.of(context).textTheme.titleSmall),
-                          const SizedBox(height: 6),
-                          SelectableText('Pay to: ${selectedOptionForMethod['destination'] ?? ''}'),
-                          if ((selectedOptionForMethod['accountName']?.toString() ?? '').isNotEmpty) Text('Account name: ${selectedOptionForMethod['accountName']}'),
-                          if ((selectedOptionForMethod['accountReference']?.toString() ?? '').isNotEmpty) SelectableText('Reference: ${selectedOptionForMethod['accountReference']}'),
-                          if ((selectedOptionForMethod['instructions']?.toString() ?? '').isNotEmpty) Text(selectedOptionForMethod['instructions'].toString()),
-                        ]),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              selectedOptionForMethod['label']?.toString() ??
+                                  'Payment details',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            const SizedBox(height: 6),
+                            SelectableText(
+                              'Pay to: ${selectedOptionForMethod['destination'] ?? ''}',
+                            ),
+                            if ((selectedOptionForMethod['accountName']
+                                        ?.toString() ??
+                                    '')
+                                .isNotEmpty)
+                              Text(
+                                'Account name: ${selectedOptionForMethod['accountName']}',
+                              ),
+                            if ((selectedOptionForMethod['accountReference']
+                                        ?.toString() ??
+                                    '')
+                                .isNotEmpty)
+                              SelectableText(
+                                'Reference: ${selectedOptionForMethod['accountReference']}',
+                              ),
+                            if ((selectedOptionForMethod['instructions']
+                                        ?.toString() ??
+                                    '')
+                                .isNotEmpty)
+                              Text(
+                                selectedOptionForMethod['instructions']
+                                    .toString(),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ] else if (effectivePaymentMethod != 'mpesa_stk') ...[
                     const SizedBox(height: 8),
-                    const Text('No manual payment options are configured. Contact Retivox support.'),
+                    const Text(
+                      'No manual payment options are configured. Contact Retivox support.',
+                    ),
                   ],
                   const SizedBox(height: 12),
                   TextField(
@@ -570,23 +716,40 @@ class _SubscriptionManagementCardState
                   selected == null
                       ? 'Choose a plan to view the payment amount.'
                       : credit > 0
-                      ? 'Plan price: ${_formatMoney(amount, currency)}  ·  Unused subscription credit: −${_formatMoney(credit, currency)}  ·  Amount due: ${_formatMoney(amountDue, currency)}'
+                      ? 'Plan price: ${_formatMoney(amount, currency)}  Â·  Unused subscription credit: âˆ’${_formatMoney(credit, currency)}  Â·  Amount due: ${_formatMoney(amountDue, currency)}'
                       : 'Amount due: ${_formatMoney(amountDue, currency)}',
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
-                if ((paymentConfig['support_message']?.toString() ?? '').isNotEmpty || support.isNotEmpty) ...[
+                if ((paymentConfig['support_message']?.toString() ?? '')
+                        .isNotEmpty ||
+                    support.isNotEmpty) ...[
                   const SizedBox(height: 14),
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(12),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(paymentConfig['support_message']?.toString() ?? 'Need help with your subscription payment? Call or message us.'),
-                        if (support.isNotEmpty) Wrap(spacing: 8, runSpacing: 4, children: support.map((entry) => TextButton.icon(
-                          onPressed: () => _openSupportLink(entry.$1),
-                          icon: Icon(entry.$3, size: 16),
-                          label: Text(entry.$2),
-                        )).toList()),
-                      ]),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            paymentConfig['support_message']?.toString() ?? 'Need help with your subscription payment? Call or message us.',
+                          ),
+                          if (support.isNotEmpty)
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: support
+                                  .map(
+                                    (entry) => TextButton.icon(
+                                      onPressed: () =>
+                                          _openSupportLink(entry.$1),
+                                      icon: Icon(entry.$3, size: 16),
+                                      label: Text(entry.$2),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -659,10 +822,10 @@ class _SubscriptionManagementCardState
             : Icons.schedule_outlined,
       ),
       title: Text(
-        '${_formatMoney(amount, payment['currency']?.toString() ?? widget.user.currency)} · ${payment['plan_key'] ?? 'Plan'}',
+        '${_formatMoney(amount, payment['currency']?.toString() ?? widget.user.currency)} Â· ${payment['plan_key'] ?? 'Plan'}',
       ),
       subtitle: Text(
-        '${payment['payment_method'] ?? 'Payment'} · ${payment['reference_code'] ?? '—'} · ${payment['status'] ?? 'pending'}',
+        '${payment['payment_method'] ?? 'Payment'} Â· ${payment['reference_code'] ?? 'â€”'} Â· ${payment['status'] ?? 'pending'}',
       ),
       trailing: Text(_formatDate(payment['submitted_at'])),
       isThreeLine: true,
@@ -685,7 +848,7 @@ class _SubscriptionManagementCardState
 
   static String _formatDate(dynamic value) {
     final date = DateTime.tryParse(value?.toString() ?? '');
-    return date == null ? '—' : DateFormat.yMMMd().format(date.toLocal());
+    return date == null ? 'â€”' : DateFormat.yMMMd().format(date.toLocal());
   }
 
   static String _formatMoney(double value, String currency) {
@@ -716,7 +879,10 @@ class _SubscriptionManagementCardState
         return 0;
       }
       final lifetimeCredit =
-          double.tryParse(subscription['lifetime_purchase_credit']?.toString() ?? '') ?? 0;
+          double.tryParse(
+            subscription['lifetime_purchase_credit']?.toString() ?? '',
+          ) ??
+          0;
       return lifetimeCredit.clamp(0, targetAmount).toDouble();
     }
     if (activePlan == 'trial' ||
@@ -730,24 +896,33 @@ class _SubscriptionManagementCardState
     final end = DateTime.tryParse(
       subscription['current_period_end']?.toString() ?? '',
     );
-    if (start == null || end == null || !end.isAfter(now) || !end.isAfter(start)) {
+    if (start == null ||
+        end == null ||
+        !end.isAfter(now) ||
+        !end.isAfter(start)) {
       return 0;
     }
     final paidAmount =
-        double.tryParse(subscription['paid_period_amount']?.toString() ?? '') ?? 0;
+        double.tryParse(subscription['paid_period_amount']?.toString() ?? '') ??
+        0;
     if (paidAmount <= 0) return 0;
-    final sameOption = activePlan == selectedPlanKey &&
-        currentInterval == selectedInterval;
+    final sameOption =
+        activePlan == selectedPlanKey && currentInterval == selectedInterval;
     if (selectedInterval != 'lifetime') {
-      final currentSort = int.tryParse(currentPlan?['sort_order']?.toString() ?? '') ?? 0;
-      final selectedSort = int.tryParse(selectedPlan['sort_order']?.toString() ?? '') ?? 0;
-      if (sameOption || selectedSort < currentSort || targetAmount < paidAmount) {
+      final currentSort =
+          int.tryParse(currentPlan?['sort_order']?.toString() ?? '') ?? 0;
+      final selectedSort =
+          int.tryParse(selectedPlan['sort_order']?.toString() ?? '') ?? 0;
+      if (sameOption ||
+          selectedSort < currentSort ||
+          targetAmount < paidAmount) {
         return 0;
       }
     }
-    final fraction = ((end.millisecondsSinceEpoch - now.millisecondsSinceEpoch) /
-            (end.millisecondsSinceEpoch - start.millisecondsSinceEpoch))
-        .clamp(0.0, 1.0);
+    final fraction =
+        ((end.millisecondsSinceEpoch - now.millisecondsSinceEpoch) /
+                (end.millisecondsSinceEpoch - start.millisecondsSinceEpoch))
+            .clamp(0.0, 1.0);
     final credit = (paidAmount * fraction * 100).round() / 100;
     return credit.clamp(0, targetAmount).toDouble();
   }

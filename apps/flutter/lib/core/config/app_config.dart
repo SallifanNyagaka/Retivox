@@ -1,5 +1,7 @@
 import 'dart:io';
 
+const retivoxPlayStoreDistribution = bool.fromEnvironment('RETIVOX_PLAY_DISTRIBUTION');
+
 const _supabaseUrlFromBuild = String.fromEnvironment('SUPABASE_URL');
 const _supabaseKeyFromBuild = String.fromEnvironment(
   'SUPABASE_PUBLISHABLE_KEY',

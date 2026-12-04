@@ -12,11 +12,12 @@ import PwaRuntime from '../components/pwa/PwaRuntime'
 import './globals.css'
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://retivox.vercel.app'),
   title: {
-    default: 'Retivox',
+    default: 'Retivox | Run your business smarter',
     template: '%s | Retivox',
   },
-  description: 'Retivox — Run every store. From anywhere.',
+  description: 'Track sales, manage stock, monitor expenses and understand business performance with Retivox, online or offline.',
   keywords: ['retail', 'POS', 'inventory', 'multi-branch', 'Kenya', 'Africa'],
   authors: [{ name: 'Retivox' }],
   creator: 'Retivox',
@@ -32,7 +33,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {

@@ -4,6 +4,7 @@ import '../../core/auth/auth_repository.dart';
 import '../../core/auth/retivox_user.dart';
 import '../../features/dashboard/dashboard_repository.dart';
 import '../../features/sales/sale_repository.dart';
+import '../../core/services/windows_update_service.dart';
 import 'dashboard_shell.dart';
 
 class RoleHomeScreen extends StatelessWidget {
@@ -15,6 +16,8 @@ class RoleHomeScreen extends StatelessWidget {
     required this.darkMode,
     required this.onDarkModeChanged,
     required this.onSignedOut,
+    required this.onCheckForUpdates,
+    required this.onDismissUpdate,
     super.key,
   });
 
@@ -25,6 +28,8 @@ class RoleHomeScreen extends StatelessWidget {
   final bool darkMode;
   final Future<void> Function(bool enabled) onDarkModeChanged;
   final VoidCallback onSignedOut;
+  final Future<WindowsUpdateRelease?> Function() onCheckForUpdates;
+  final Future<void> Function(String version) onDismissUpdate;
 
   Future<void> _signOut(BuildContext context) async {
     final confirmed = await showDialog<bool>(
@@ -32,7 +37,7 @@ class RoleHomeScreen extends StatelessWidget {
       builder: (context) => AlertDialog(
         title: const Text('Sign out on this computer?'),
         content: const Text(
-          'Signing out removes this account’s offline PIN access. Saved sales remain encrypted and will be available for sync after the account signs in online again.',
+          'Signing out removes this accountâ€™s offline PIN access. Saved sales remain encrypted and will be available for sync after the account signs in online again.',
         ),
         actions: [
           TextButton(
@@ -60,6 +65,8 @@ class RoleHomeScreen extends StatelessWidget {
       darkMode: darkMode,
       onDarkModeChanged: onDarkModeChanged,
       onSignOut: () => _signOut(context),
+      onCheckForUpdates: onCheckForUpdates,
+      onDismissUpdate: onDismissUpdate,
     );
   }
 }

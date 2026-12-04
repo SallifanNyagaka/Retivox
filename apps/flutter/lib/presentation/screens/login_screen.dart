@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/auth/auth_repository.dart';
 import '../../core/auth/offline_account_vault.dart';
+import '../../core/config/app_config.dart';
 import '../../core/auth/retivox_user.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -247,15 +248,23 @@ class _LoginScreenState extends State<LoginScreen> {
           'state': state,
           'verifier': verifier,
           'registrationUrl': registrationUrl,
-          'expiresAt': DateTime.now().add(const Duration(minutes: 15)).toIso8601String(),
+          'expiresAt': DateTime.now()
+              .add(const Duration(minutes: 15))
+              .toIso8601String(),
         }),
       );
       final uri = Uri.parse(registrationUrl).replace(
-        queryParameters: {'native': '1', 'state': state, 'code_challenge': challenge},
+        queryParameters: {
+          'native': '1',
+          'state': state,
+          'code_challenge': challenge,
+        },
       );
       if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
         await _registrationStorage.delete(key: _registrationFlowKey);
-        throw const AuthRepositoryException('The account creation page could not be opened.');
+        throw const AuthRepositoryException(
+          'The account creation page could not be opened.',
+        );
       }
     } catch (error) {
       if (mounted) setState(() => _error = _readableError(error));
@@ -265,7 +274,10 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleRegistrationReturn(Uri uri) async {
-    if (uri.scheme != 'retivox' || uri.host != 'auth' || uri.path != '/callback') return;
+    if (uri.scheme != 'retivox' ||
+        uri.host != 'auth' ||
+        uri.path != '/callback')
+      return;
     final code = uri.queryParameters['code'] ?? '';
     final state = uri.queryParameters['state'] ?? '';
     if (code.isEmpty || state.isEmpty || _isBusy) return;
@@ -275,11 +287,19 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     try {
       final stored = await _registrationStorage.read(key: _registrationFlowKey);
-      if (stored == null) throw const AuthRepositoryException('The account sign-in handoff expired. Sign in with your new account.');
+      if (stored == null)
+        throw const AuthRepositoryException(
+          'The account sign-in handoff expired. Sign in with your new account.',
+        );
       final flow = jsonDecode(stored);
-      if (flow is! Map<String, dynamic> || flow['state'] != state ||
-          DateTime.tryParse(flow['expiresAt']?.toString() ?? '')?.isBefore(DateTime.now()) != false) {
-        throw const AuthRepositoryException('The account sign-in handoff expired. Sign in with your new account.');
+      if (flow is! Map<String, dynamic> ||
+          flow['state'] != state ||
+          DateTime.tryParse(flow['expiresAt']?.toString() ?? '')
+                  ?.isBefore(DateTime.now()) !=
+              false) {
+        throw const AuthRepositoryException(
+          'The account sign-in handoff expired. Sign in with your new account.',
+        );
       }
       final verifier = flow['verifier']?.toString() ?? '';
       final registrationUrl = flow['registrationUrl']?.toString() ?? '';
@@ -339,7 +359,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(width: 8),
                     Text(
                       checking
-                          ? 'Checking connection…'
+                          ? 'Checking connectionâ€¦'
                           : showOnlineFields
                           ? _isOnline
                                 ? 'Online sign-in'
@@ -474,11 +494,12 @@ class _LoginScreenState extends State<LoginScreen> {
                       : Text(showOnlineFields ? 'Sign in' : 'Unlock offline'),
                 ),
                 const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _isBusy ? null : _startAccountRegistration,
-                  icon: const Icon(Icons.person_add_alt_1_outlined),
-                  label: const Text('New here? Create an account'),
-                ),
+                if (!retivoxPlayStoreDistribution)
+                  OutlinedButton.icon(
+                    onPressed: _isBusy ? null : _startAccountRegistration,
+                    icon: const Icon(Icons.person_add_alt_1_outlined),
+                    label: const Text('New here? Create an account'),
+                  ),
                 const SizedBox(height: 16),
                 Text(
                   showOnlineFields

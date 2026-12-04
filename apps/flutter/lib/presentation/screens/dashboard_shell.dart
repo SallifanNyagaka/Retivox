@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/auth/retivox_user.dart';
+import '../../core/services/windows_update_service.dart';
 import '../../features/dashboard/dashboard_repository.dart';
 import '../../features/sales/sale_repository.dart';
 import '../theme/retivox_theme.dart';
@@ -29,6 +30,8 @@ class DashboardShell extends StatefulWidget {
     required this.darkMode,
     required this.onDarkModeChanged,
     required this.onSignOut,
+    required this.onCheckForUpdates,
+    required this.onDismissUpdate,
     super.key,
   });
 
@@ -38,6 +41,8 @@ class DashboardShell extends StatefulWidget {
   final bool darkMode;
   final Future<void> Function(bool enabled) onDarkModeChanged;
   final VoidCallback onSignOut;
+  final Future<WindowsUpdateRelease?> Function() onCheckForUpdates;
+  final Future<void> Function(String version) onDismissUpdate;
 
   @override
   State<DashboardShell> createState() => _DashboardShellState();
@@ -188,7 +193,7 @@ class _DashboardShellState extends State<DashboardShell> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Some saved changes remain queued: ${failures.join(' · ')}',
+            'Some saved changes remain queued: ${failures.join(' Â· ')}',
           ),
         ),
       );
@@ -420,6 +425,8 @@ class _DashboardShellState extends State<DashboardShell> {
                     onSignOut: widget.onSignOut,
                     pendingSales: _pendingSales,
                     onSyncPendingSales: _refreshAndSync,
+                    onCheckForUpdates: widget.onCheckForUpdates,
+                    onDismissUpdate: widget.onDismissUpdate,
                   )
                 : _selectedSection == 'support'
                 ? SupportScreen(
@@ -892,7 +899,7 @@ class _TopPanel extends StatelessWidget {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
               SizedBox(width: 16),
-              Expanded(child: Text('Loading notifications…')),
+              Expanded(child: Text('Loading notificationsâ€¦')),
             ],
           ),
         ),
@@ -920,7 +927,7 @@ class _TopPanel extends StatelessWidget {
                   Expanded(
                     child: Text(
                       unread > 0
-                          ? 'Notifications · $unread unread'
+                          ? 'Notifications Â· $unread unread'
                           : 'Notifications',
                     ),
                   ),
@@ -951,7 +958,7 @@ class _TopPanel extends StatelessWidget {
                 width: 500,
                 height: 430,
                 child: notices.isEmpty
-                    ? const Center(child: Text('You’re all caught up.'))
+                    ? const Center(child: Text('Youâ€™re all caught up.'))
                     : ListView.separated(
                         itemCount: notices.length,
                         separatorBuilder: (_, _) => const Divider(height: 1),
@@ -1323,7 +1330,7 @@ class _PendingSalesDialogState extends State<_PendingSalesDialog> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    '${_sales.length} local sale${_sales.length == 1 ? '' : 's'} · Records stay on this device until synced or cancelled.',
+                    '${_sales.length} local sale${_sales.length == 1 ? '' : 's'} Â· Records stay on this device until synced or cancelled.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   if (_error != null) ...[
@@ -1358,7 +1365,7 @@ class _PendingSalesDialogState extends State<_PendingSalesDialog> {
                                   Expanded(
                                     child: Text(
                                       sale.payloadReadable
-                                          ? '${widget.user.currency} ${sale.totalAmount.toStringAsFixed(2)} · ${sale.paymentMethod.replaceAll('_', ' ')}'
+                                          ? '${widget.user.currency} ${sale.totalAmount.toStringAsFixed(2)} Â· ${sale.paymentMethod.replaceAll('_', ' ')}'
                                           : 'Amount and items unavailable',
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w700,
@@ -1378,7 +1385,7 @@ class _PendingSalesDialogState extends State<_PendingSalesDialog> {
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                '${branch?.name ?? 'Store'} · ${DateTime.tryParse(sale.recordedAt)?.toLocal() ?? sale.recordedAt} · ${sale.receiptNumber}',
+                                '${branch?.name ?? 'Store'} Â· ${DateTime.tryParse(sale.recordedAt)?.toLocal() ?? sale.recordedAt} Â· ${sale.receiptNumber}',
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                               if (sale.payloadReadable && sale.items.isNotEmpty)
