@@ -227,7 +227,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ ResultCode: 1, ResultDesc: 'Payment could not be verified' }, { status: 409 })
     }
 
-    await persistCallbackDiagnostic(serviceClient, payload, checkoutRequestId, resultCode, 'platform_settled')
+    await persistCallbackDiagnostic(
+      serviceClient,
+      payload,
+      checkoutRequestId,
+      resultCode,
+      resultCode === 0 ? 'platform_settled' : 'platform_failed',
+    )
     return NextResponse.json({ ResultCode: 0, ResultDesc: 'Accepted' })
   } catch (error) {
     console.error('Platform Daraja STK callback processing failed', error instanceof Error ? error.message : 'Unknown error')
