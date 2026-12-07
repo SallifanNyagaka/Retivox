@@ -54,10 +54,11 @@ $flutterArgs = @(
 $webApiUrl = $values['RETIVOX_WEB_API_URL']
 if ($webApiUrl) { $flutterArgs += "--dart-define=RETIVOX_WEB_API_URL=$webApiUrl" }
 $previousPlayRelease = $env:RETIVOX_PLAY_RELEASE
+$channel = if ($Distribution -eq 'play') { 'google-play' } else { 'android-local' }
+$flutterArgs += & (Join-Path $PSScriptRoot 'release_build_defines.ps1') -Channel $channel
 try {
   if ($Distribution -eq 'play') {
     $flutterArgs += '--dart-define=RETIVOX_PLAY_DISTRIBUTION=true'
-    $flutterArgs += '--dart-define=RETIVOX_ACCOUNT_LIFECYCLE_ENABLED=true'
     $env:RETIVOX_PLAY_RELEASE = 'true'
   }
   Push-Location $projectRoot

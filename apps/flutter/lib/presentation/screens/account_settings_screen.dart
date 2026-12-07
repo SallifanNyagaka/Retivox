@@ -99,6 +99,13 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
             ],
           ),
           const SizedBox(height: 16),
+          const SelectableText(
+            'Version ${String.fromEnvironment('RETIVOX_BUILD_VERSION', defaultValue: 'development')}'
+            ' · ${String.fromEnvironment('RETIVOX_BUILD_CHANNEL', defaultValue: 'development')}'
+            '\n${String.fromEnvironment('RETIVOX_BUILD_COMMIT')}'
+            ' · ${String.fromEnvironment('RETIVOX_BUILD_DATE')}',
+          ),
+          const SizedBox(height: 16),
           if (result.hasError)
             Card(
               color: theme.colorScheme.errorContainer,
@@ -234,7 +241,9 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: 12),
-            if (passwordSession)
+            if (!DashboardRepository.accountLifecycleEnabled)
+              const Text('Account closure is disabled by this build’s configuration.')
+            else if (passwordSession)
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -261,7 +270,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               )
             else ...[
               Text(
-                  'Self-service deletion is temporarily disabled in this release and is restricted to email/password accounts. Contact Retivox support for assisted deletion.',
+                'Sign in online with your owner email and password to close your account. If you use another sign-in method, support can verify your identity and help with closure.',
                 style: theme.textTheme.bodySmall,
               ),
               OutlinedButton.icon(

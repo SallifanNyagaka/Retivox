@@ -16,10 +16,10 @@ Pricing and enabled support contact fields are read from existing platform confi
 
 1. Set `apps/flutter/pubspec.yaml` version as `major.minor.patch+monotonicBuildNumber`.
 2. Keep `apps/flutter/.env` limited to public client config: Supabase project URL, publishable/anon key and optional Retivox web API URL. Never put a service-role key, provider secret or GitHub token in a native build.
-3. Run `apps/flutter/build_windows_installer.ps1`. It builds the release bundle, packages it with Inno Setup 6 to `apps/flutter/dist/windows/retivox-windows-x64-{version}-setup.exe`, and writes a SHA-256 sidecar.
+3. Run `apps/flutter/build_windows_installer.ps1`. It builds the release bundle, packages it with NSIS to `apps/flutter/dist/windows/retivox-windows-x64-{version}-setup.exe`, and writes a SHA-256 sidecar.
 4. The installer uses the existing `%LOCALAPPDATA%\Retivox` install path, does not request administrator rights, and does not package or remove `.env` or application data. It does not force-close a running app; close Retivox before upgrading. Verify the artifact and install/upgrade on a clean test profile before public release.
 5. Windows installers are unsigned unless a trusted Authenticode certificate is configured. SHA-256 detects accidental corruption but does not prove publisher identity.
-6. Before commercial distribution, review Inno Setup's current commercial licensing terms. Obtain the appropriate license or switch to a packaging tool licensed for this use before publishing an installer produced with it.
+6. Use the NSIS build for commercial distribution. Older Inno Setup artifacts are historical builds.
 7. Create a stable GitHub Release tag matching the app version (for example `v0.1.0`) and attach exactly `retivox-windows-x64-{version}-setup.exe` plus its `.sha256` file. Use drafts/prereleases for testing; the website/updater ignores those.
 
 The Windows client checks the public GitHub Releases API asynchronously at startup and at most every 24 hours, with a manual Settings check. It caches the last result, compares semantic versions, ignores pre-releases and validates that the x64 installer URL belongs to the configured repository. It opens the official release download in the browser; it does not download, execute or silently install updates. Close the app before applying an update so an active sale is not interrupted.
@@ -43,6 +43,10 @@ Flutter clients still depend on Vercel-hosted Retivox APIs for session/profile, 
 Before adding a domain: configure it on the existing Vercel project; set `NEXT_PUBLIC_SITE_URL`; update Supabase Auth redirect allowlists; verify M-Pesa and other provider callbacks; update published privacy, terms, deletion and support URLs; update `RETIVOX_WEB_API_URL` in native release configuration; verify app links/deep links; update PWA manifest/service worker only after preserving the old origin's offline records; then update Play listing and GitHub release links. Keep the old origin available during transition and do not redirect an installed PWA until pending local transactions have synced.
 
 ## Release checks
+
+- Review [REGRESSION_REGISTER.md](../REGRESSION_REGISTER.md). Use the approved integrated Git commit and a clean tracked checkout for all release builds. Both native release scripts include the lifecycle define and embed version, build number, commit, UTC build date and channel in Settings.
+- Compare Settings provenance and the running executable path with the intended release. Record the production Vercel Git SHA, native signing status, paths and SHA-256 hashes in the release notes or artifact manifest. A successful preview build does not verify the production hostname.
+- Run `node scripts/check-public-release.mjs https://retivox.vercel.app` after deploying, then verify desktop and mobile layout, configured pricing and support contacts and the installed PWA in a browser.
 
 - Use only synthetic accounts/businesses and synthetic screenshot data.
 - Check public routes, authenticated web login, PWA start/offline behavior, pricing/contact publication, account deletion, and platform release metadata.

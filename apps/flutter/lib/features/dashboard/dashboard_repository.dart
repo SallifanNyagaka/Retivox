@@ -166,7 +166,6 @@ class DashboardRepository {
   /// This local claim check controls visibility only. Destructive operations
   /// are still reauthenticated and authorized by the server.
   bool isPasswordAuthenticatedSession(String userId) {
-    if (!accountLifecycleEnabled) return false;
     final token = client?.auth.currentSession?.accessToken;
     if (token == null || token.isEmpty) return false;
     try {
@@ -666,7 +665,7 @@ class DashboardRepository {
   }) async {
     if (!accountLifecycleEnabled) {
       throw const DashboardRepositoryException(
-        'Self-service account changes are temporarily unavailable. Contact Retivox support for assistance.',
+        'Account lifecycle is disabled by this build’s configuration.',
       );
     }
     await _requireOnlineRole(user, [RetivoxRole.owner]);
@@ -713,7 +712,7 @@ class DashboardRepository {
   }) async {
     if (!accountLifecycleEnabled) {
       throw const DashboardRepositoryException(
-        'Self-service account changes are temporarily unavailable. Contact Retivox support for assistance.',
+        'Account lifecycle is disabled by this build’s configuration.',
       );
     }
     await _requireOnlineRole(user, [RetivoxRole.owner, RetivoxRole.admin]);

@@ -1,6 +1,6 @@
 # Google Play preparation draft (not a submission)
 
-**Proposed name:** Retivox: POS & Stock Manager
+**Application name:** Retivox
 **Short description:** Manage sales, stock, expenses and profits, online or offline.
 **Category:** Business
 **Privacy policy:** https://retivox.vercel.app/privacy

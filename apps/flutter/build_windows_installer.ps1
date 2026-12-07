@@ -1,11 +1,9 @@
 [CmdletBinding()]
 param(
-  [string]$InnoCompiler = '',
-  [switch]$SkipFlutterBuild
+  [string]$NsisCompiler = ''
 )
 $ErrorActionPreference = 'Stop'
 $flutterProject = $PSScriptRoot
-$projectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $versionLine = Get-Content -LiteralPath (Join-Path $flutterProject 'pubspec.yaml') | Where-Object { $_ -match '^version:\s+' } | Select-Object -First 1
 if ($versionLine -notmatch '^version:\s+([0-9]+\.[0-9]+\.[0-9]+)\+[0-9]+') { throw 'Expected semantic version + build number in pubspec.yaml.' }
 $appVersion = $Matches[1]
@@ -32,8 +30,14 @@ if (-not $flutter) { throw 'Flutter SDK is not on PATH.' }
 $releaseRepository = $env:RETIVOX_PUBLIC_RELEASE_REPOSITORY
 if (-not $releaseRepository) { $releaseRepository = 'SallifanNyagaka/Retivox' }
 $buildArgs = @('build','windows','--release',"--dart-define=SUPABASE_URL=$supabaseUrl", "--dart-define=SUPABASE_PUBLISHABLE_KEY=$publishableKey", "--dart-define=RETIVOX_APP_VERSION=$appVersion", "--dart-define=RETIVOX_PUBLIC_RELEASE_REPOSITORY=$releaseRepository")
+$buildNumber = ($versionLine -split '\+')[1].Trim()
 if ($public['RETIVOX_WEB_API_URL']) { $buildArgs += "--dart-define=RETIVOX_WEB_API_URL=$($public['RETIVOX_WEB_API_URL'])" }
-if (-not $SkipFlutterBuild) { Push-Location $flutterProject; try { & $flutter.Source @buildArgs; if ($LASTEXITCODE -ne 0) { throw "Flutter Windows build failed ($LASTEXITCODE)." } } finally { Pop-Location } }
+$buildArgs += & (Join-Path $PSScriptRoot 'release_build_defines.ps1') -Channel windows-stable
+Push-Location $flutterProject
+try {
+  & $flutter.Source @buildArgs
+  if ($LASTEXITCODE -ne 0) { throw "Flutter Windows build failed ($LASTEXITCODE)." }
+} finally { Pop-Location }
 $releaseDir = Join-Path $flutterProject 'build\windows\x64\runner\Release'
 $exePath = Join-Path $releaseDir 'retivox_client.exe'
 if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) { throw "Flutter release bundle is missing: $exePath" }
@@ -50,17 +54,26 @@ foreach ($candidate in $crtCandidates) {
 }
 if (-not $crtSource) { throw 'The Visual C++ x64 runtime files are missing from the installed toolchain.' }
 Get-ChildItem -LiteralPath $crtSource -Filter '*.dll' | Copy-Item -Destination $releaseDir -Force
-$innoPath = $InnoCompiler
-if (-not $innoPath) { $found = Get-Command ISCC.exe -ErrorAction SilentlyContinue; if ($found) { $innoPath = $found.Source } }
-if (-not $innoPath) { $candidates = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe"); $innoPath = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1 }
-if (-not $innoPath -or -not (Test-Path -LiteralPath $innoPath -PathType Leaf)) { throw 'Inno Setup 6 compiler was not found. Install the free Inno Setup 6 compiler to package this verified bundle.' }
-$scriptPath = Join-Path $PSScriptRoot 'windows\installer\Retivox.iss'
+$nsisPath = $NsisCompiler
+if (-not $nsisPath) {
+  $nsisPath = (Get-Command makensis.exe -ErrorAction SilentlyContinue).Source
+}
+if (-not $nsisPath) {
+  $candidates = @("${env:ProgramFiles(x86)}\NSIS\makensis.exe", "$env:ProgramFiles\NSIS\makensis.exe")
+  $nsisPath = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+}
+if (-not $nsisPath -or -not (Test-Path -LiteralPath $nsisPath -PathType Leaf)) {
+  throw 'NSIS is required. Install NSIS or pass the full path to makensis.exe.'
+}
+$scriptPath = Join-Path $PSScriptRoot 'windows\installer\Retivox.nsi'
 $distDir = Join-Path $flutterProject 'dist\windows'
 New-Item -ItemType Directory -Path $distDir -Force | Out-Null
 Push-Location (Split-Path -Parent $scriptPath)
-try { & $innoPath "/DMyAppVersion=$appVersion" "/DSourceDir=$releaseDir" "/DOutputDir=$distDir" (Split-Path -Leaf $scriptPath) }
+try {
+  & $nsisPath "/DAppVersion=$appVersion" "/DBuildNumber=$buildNumber" "/DSourceDir=$releaseDir" "/DOutputDir=$distDir" (Split-Path -Leaf $scriptPath)
+  if ($LASTEXITCODE -ne 0) { throw "NSIS failed ($LASTEXITCODE)." }
+}
 finally { Pop-Location }
-if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed ($LASTEXITCODE)." }
 $installer = Join-Path $distDir "retivox-windows-x64-$appVersion-setup.exe"
 if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) { throw 'Installer compiler completed without producing the expected artifact.' }
 $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
