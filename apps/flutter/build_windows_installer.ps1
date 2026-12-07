@@ -28,7 +28,7 @@ if (-not $supabaseUrl -or -not $publishableKey) { throw 'The required public Sup
 $flutter = Get-Command flutter -ErrorAction SilentlyContinue
 if (-not $flutter) { throw 'Flutter SDK is not on PATH.' }
 $releaseRepository = $env:RETIVOX_PUBLIC_RELEASE_REPOSITORY
-if (-not $releaseRepository) { $releaseRepository = 'SallifanNyagaka/Retivox' }
+if (-not $releaseRepository) { $releaseRepository = 'SallifanNyagaka/retivox-releases' }
 $buildArgs = @('build','windows','--release',"--dart-define=SUPABASE_URL=$supabaseUrl", "--dart-define=SUPABASE_PUBLISHABLE_KEY=$publishableKey", "--dart-define=RETIVOX_APP_VERSION=$appVersion", "--dart-define=RETIVOX_PUBLIC_RELEASE_REPOSITORY=$releaseRepository")
 $buildNumber = ($versionLine -split '\+')[1].Trim()
 if ($public['RETIVOX_WEB_API_URL']) { $buildArgs += "--dart-define=RETIVOX_WEB_API_URL=$($public['RETIVOX_WEB_API_URL'])" }

@@ -108,8 +108,12 @@ export type WindowsRelease = {
   checksumAsset: { name: string; url: string } | null
 }
 
+export function getWindowsReleaseRepository() {
+  return process.env.RETIVOX_PUBLIC_RELEASE_REPOSITORY?.trim() || 'SallifanNyagaka/retivox-releases'
+}
+
 export const getLatestWindowsRelease = unstable_cache(async (): Promise<WindowsRelease | null> => {
-  const repository = process.env.RETIVOX_PUBLIC_RELEASE_REPOSITORY?.trim() || 'SallifanNyagaka/Retivox'
+  const repository = getWindowsReleaseRepository()
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) return null
   try {
     const response = await fetch(`https://api.github.com/repos/${repository}/releases?per_page=20`, {

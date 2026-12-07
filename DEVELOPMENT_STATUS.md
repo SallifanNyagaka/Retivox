@@ -15,7 +15,7 @@ Record evidence for the exact commit before changing these items to verified.
 - Production marketing, web entry and legal routes passed HTTP checks. Responsive layout, signed-in navigation and installed PWA behavior require browser and device verification.
 - Account closure in installed Windows and Android builds: pending synthetic account exercise.
 - Public external support-assisted deletion: pending verified contact and delivery test.
-- Windows stable installer and official download: pending verified replacement packaging, upgrade and publication.
+- Windows stable installer and official download: dedicated `SallifanNyagaka/retivox-releases` repository created for public artifacts. Installer, upgrade checks and publication remain pending.
 - Play AAB and signing report: pending a verified Play upload key. The connected Android device has version `0.1.0`, build `2006`. Upgrade must use the same Android app-signing certificate and a higher build number.
 - GitHub reports that the source repository is currently public. A visibility change requires owner confirmation before changing the existing repository and deployment access.
 - Play submission: listing draft exists in `docs/google-play-release.md`. Feature graphic, genuine release screenshots, final Data safety answers, reviewer access and owner confirmations are pending.

@@ -7,7 +7,7 @@ import '../database/app_database.dart';
 
 const retivoxReleaseRepository = String.fromEnvironment(
   'RETIVOX_PUBLIC_RELEASE_REPOSITORY',
-  defaultValue: 'SallifanNyagaka/Retivox',
+  defaultValue: 'SallifanNyagaka/retivox-releases',
 );
 const retivoxCurrentVersion = String.fromEnvironment(
   'RETIVOX_APP_VERSION',

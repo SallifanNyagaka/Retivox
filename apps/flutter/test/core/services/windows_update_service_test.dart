@@ -42,9 +42,8 @@ void main() {
     final release = WindowsUpdateRelease.fromJson({
       'version': 'v0.1.1',
       'title': 'Retivox 0.1.1',
-      'releaseUrl':
-          'https://github.com/SallifanNyagaka/Retivox/releases/tag/v0.1.1',
-      'installerUrl': 'https://github.com/SallifanNyagaka/Retivox/releases/download/v0.1.1/retivox-windows-x64-0.1.1-setup.exe',
+      'releaseUrl': 'https://github.com/SallifanNyagaka/retivox-releases/releases/tag/v0.1.1',
+      'installerUrl': 'https://github.com/SallifanNyagaka/retivox-releases/releases/download/v0.1.1/retivox-windows-x64-0.1.1-setup.exe',
       'installerName': 'retivox-windows-x64-0.1.1-setup.exe',
       'releaseNotes': 'Stable release',
     });
@@ -54,8 +53,8 @@ void main() {
     expect(
       WindowsUpdateRelease.fromJson({
         'version': 'v0.1.2-rc.1',
-        'releaseUrl': 'https://github.com/SallifanNyagaka/Retivox/releases/tag/v0.1.2-rc.1',
-        'installerUrl': 'https://github.com/SallifanNyagaka/Retivox/releases/download/v0.1.2-rc.1/retivox-windows-x64-0.1.2-setup.exe',
+        'releaseUrl': 'https://github.com/SallifanNyagaka/retivox-releases/releases/tag/v0.1.2-rc.1',
+        'installerUrl': 'https://github.com/SallifanNyagaka/retivox-releases/releases/download/v0.1.2-rc.1/retivox-windows-x64-0.1.2-setup.exe',
         'installerName': 'retivox-windows-x64-0.1.2-setup.exe',
       }),
       isNull,
@@ -64,8 +63,7 @@ void main() {
     expect(
       WindowsUpdateRelease.fromJson({
         'version': 'v0.1.1',
-        'releaseUrl':
-            'https://github.com/SallifanNyagaka/Retivox/releases/tag/v0.1.1',
+        'releaseUrl': 'https://github.com/SallifanNyagaka/retivox-releases/releases/tag/v0.1.1',
         'installerUrl':
             'https://example.test/retivox-windows-x64-0.1.1-setup.exe',
         'installerName': 'retivox-windows-x64-0.1.1-setup.exe',
@@ -76,9 +74,8 @@ void main() {
     expect(
       WindowsUpdateRelease.fromJson({
         'version': 'not-a-version',
-        'releaseUrl':
-            'https://github.com/SallifanNyagaka/Retivox/releases/tag/v0.1.1',
-        'installerUrl': 'https://github.com/SallifanNyagaka/Retivox/releases/download/v0.1.1/retivox-windows-x64-0.1.1-setup.exe',
+        'releaseUrl': 'https://github.com/SallifanNyagaka/retivox-releases/releases/tag/v0.1.1',
+        'installerUrl': 'https://github.com/SallifanNyagaka/retivox-releases/releases/download/v0.1.1/retivox-windows-x64-0.1.1-setup.exe',
         'installerName': 'retivox-windows-x64-0.1.1-setup.exe',
       }),
       isNull,
@@ -126,13 +123,13 @@ Map<String, Object?> _release(
   'draft': draft,
   'prerelease': prerelease,
   'html_url':
-      'https://github.com/SallifanNyagaka/Retivox/releases/tag/$version',
+      'https://github.com/SallifanNyagaka/retivox-releases/releases/tag/$version',
   'body': 'Release notes for $version',
   'assets': [
     {
       'name': 'retivox-windows-x64-${version.replaceFirst('v', '')}-setup.exe',
       'browser_download_url':
-          'https://github.com/SallifanNyagaka/Retivox/releases/download/$version/retivox-windows-x64-${version.replaceFirst('v', '')}-setup.exe',
+          'https://github.com/SallifanNyagaka/retivox-releases/releases/download/$version/retivox-windows-x64-${version.replaceFirst('v', '')}-setup.exe',
     },
   ],
 };

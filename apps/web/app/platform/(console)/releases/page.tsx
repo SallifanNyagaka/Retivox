@@ -1,12 +1,12 @@
 ﻿import Link from 'next/link'
 import { Card, CardHeader } from '../../../../components/ui/Card'
-import { getLatestWindowsRelease } from '../../../../lib/public-site'
+import { getLatestWindowsRelease, getWindowsReleaseRepository } from '../../../../lib/public-site'
 
 export const metadata = { title: 'Application releases' }
 
 export default async function ApplicationReleasesPage() {
   const release = await getLatestWindowsRelease()
-  const repository = process.env.RETIVOX_PUBLIC_RELEASE_REPOSITORY?.trim() || 'SallifanNyagaka/Retivox'
+  const repository = getWindowsReleaseRepository()
   const playUrl = process.env.NEXT_PUBLIC_GOOGLE_PLAY_URL?.trim()
   const safePlayUrl = playUrl?.startsWith('https://play.google.com/store/apps/') ? playUrl : null
   return <div className="flex flex-col gap-5">

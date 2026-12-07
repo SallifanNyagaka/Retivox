@@ -10,7 +10,7 @@ Retivox remains one monorepo and one Next.js deployment with Flutter clients and
 - `/pricing`, `/downloads`, `/support`, `/privacy`, `/terms`, `/account-deletion`: public information and distribution pages.
 - `/api/public/releases`: sanitized cached release metadata for public consumers.
 
-Pricing and enabled support contact fields are read from existing platform configuration and cached briefly. Windows release assets are read from stable GitHub Releases; configure `RETIVOX_PUBLIC_RELEASE_REPOSITORY=owner/repo` on Vercel and at native build time if the release repository changes. Set `NEXT_PUBLIC_SITE_URL` after a future domain change. Set `NEXT_PUBLIC_GOOGLE_PLAY_URL` only after the Play listing is public.
+Pricing and enabled support contact fields are read from existing platform configuration and cached briefly. Windows release assets are read from stable GitHub Releases at [SallifanNyagaka/retivox-releases](https://github.com/SallifanNyagaka/retivox-releases/releases). Configure `RETIVOX_PUBLIC_RELEASE_REPOSITORY=owner/repo` on Vercel and at native build time if the official repository changes. Set `NEXT_PUBLIC_SITE_URL` after a future domain change. Set `NEXT_PUBLIC_GOOGLE_PLAY_URL` only after the Play listing is public.
 
 ## Windows x64
 
