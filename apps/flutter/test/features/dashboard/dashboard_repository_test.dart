@@ -11,6 +11,7 @@ import 'package:retivox_client/core/auth/offline_account_vault.dart';
 import 'package:retivox_client/core/auth/retivox_user.dart';
 import 'package:retivox_client/core/database/app_database.dart';
 import 'package:retivox_client/core/network/backend_health_check.dart';
+import 'package:retivox_client/core/network/web_api_client.dart';
 import 'package:retivox_client/features/dashboard/dashboard_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -37,6 +38,23 @@ const _employee = RetivoxUser(
   branches: [],
   currency: 'KES',
 );
+
+class _LifecycleApi extends WebApiClient {
+  _LifecycleApi() : super(baseUrl: 'http://localhost', supabase: null);
+
+  String? path;
+  Map<String, Object?>? payload;
+
+  @override
+  Future<Map<String, dynamic>> post(
+    String path,
+    Map<String, Object?> body,
+  ) async {
+    this.path = path;
+    payload = body;
+    return {'operationId': 'test-operation', 'status': 'completed'};
+  }
+}
 
 void main() {
   late AppDatabase database;
@@ -358,15 +376,80 @@ void main() {
     await database.close();
   });
 
-  DashboardRepository repository() => DashboardRepository(
-    vault: vault,
-    client: supabase,
-    backendHealthCheck: BackendHealthCheck(
-      supabaseUrl:
-          'http://${healthServer.address.address}:${healthServer.port}',
-      publishableKey: 'test-publishable-key',
-    ),
+  DashboardRepository repository({WebApiClient? webApiClient}) =>
+      DashboardRepository(
+        vault: vault,
+        client: supabase,
+        webApiClient: webApiClient,
+        backendHealthCheck: BackendHealthCheck(
+          supabaseUrl:
+              'http://${healthServer.address.address}:${healthServer.port}',
+          publishableKey: 'test-publishable-key',
+        ),
+      );
+
+  Future<Map<String, dynamic>> deleteAccount(
+    DashboardRepository repository,
+    RetivoxUser user,
+  ) => repository.deleteOwnerAccount(
+    user: user,
+    password: 'fixture-password',
+    requestId: 'fixture-request',
+    reasonCode: 'prefer_not_to_say',
   );
+
+  if (DashboardRepository.accountLifecycleEnabled) {
+    test('eligible owner uses the secured closure endpoint', () async {
+      final api = _LifecycleApi();
+      final result = await deleteAccount(repository(webApiClient: api), _owner);
+      expect(result['operationId'], 'test-operation');
+      expect(api.path, '/api/account-lifecycle');
+      expect(api.payload, containsPair('action', 'delete_owner'));
+      expect(api.payload, containsPair('confirmation', 'DELETE'));
+      expect(api.payload, containsPair('acknowledged', true));
+    });
+
+    test('staff cannot submit an owner closure request', () async {
+      final api = _LifecycleApi();
+      await expectLater(
+        deleteAccount(repository(webApiClient: api), _employee),
+        throwsA(
+          isA<DashboardRepositoryException>().having(
+            (error) => error.message,
+            'message',
+            contains('your role'),
+          ),
+        ),
+      );
+      expect(api.payload, isNull);
+    });
+
+    test('missing lifecycle endpoint configuration is explicit', () async {
+      await expectLater(
+        deleteAccount(repository(), _owner),
+        throwsA(
+          isA<DashboardRepositoryException>().having(
+            (error) => error.message,
+            'message',
+            contains('not configured'),
+          ),
+        ),
+      );
+    });
+  } else {
+    test('disabled lifecycle build reports its configuration', () async {
+      await expectLater(
+        deleteAccount(repository(), _owner),
+        throwsA(
+          isA<DashboardRepositoryException>().having(
+            (error) => error.message,
+            'message',
+            contains('build’s configuration'),
+          ),
+        ),
+      );
+    });
+  }
 
   List<Future<dynamic>> ownerOverviewReadRequests() {
     final now = DateTime.now();

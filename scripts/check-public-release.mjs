@@ -21,10 +21,15 @@ for (const [path, expectedText] of publicRoutes) {
 }
 
 const entry = await fetch(new URL('/app', base), { redirect: 'manual' })
-assert.ok([302, 303, 307, 308].includes(entry.status), '/app should redirect to sign-in')
-assert.equal(new URL(entry.headers.get('location'), base).pathname, '/login')
+if ([302, 303, 307, 308].includes(entry.status)) {
+  assert.equal(new URL(entry.headers.get('location'), base).pathname, '/login')
+} else {
+  assert.equal(entry.status, 200, '/app')
+  assert.match(await entry.text(), /<meta[^>]+http-equiv="refresh"[^>]+content="\d+;url=\/login"/)
+}
 const login = await fetch(new URL('/login', base), { redirect: 'manual' })
 assert.equal(login.status, 200, '/login')
+assert.ok(!(await login.text()).includes('href="/pricing"'), '/login should omit public navigation')
 const manifest = await fetch(new URL('/manifest.webmanifest', base))
 assert.equal(manifest.status, 200, 'PWA manifest')
 assert.equal((await manifest.json()).start_url, '/login')

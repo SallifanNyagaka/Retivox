@@ -4,8 +4,8 @@ param(
   [string]$Channel
 )
 
-$changes = git -C $PSScriptRoot status --porcelain --untracked-files=no
-if ($LASTEXITCODE -ne 0 -or $changes) {
+git -C $PSScriptRoot diff --quiet HEAD --
+if ($LASTEXITCODE -ne 0) {
   throw 'Release builds require a Git checkout with no tracked changes.'
 }
 $commit = git -C $PSScriptRoot rev-parse HEAD
