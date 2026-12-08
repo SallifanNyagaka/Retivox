@@ -83,12 +83,12 @@ void main() {
   });
 
   test(
-    'update service selects the newest stable x64 release and caches it',
+    'update service detects v0.1.3 from installed v0.1.2 using stable metadata',
     () async {
       final response = [
-        _release('v0.1.2-rc.1', prerelease: true),
-        _release('v0.1.2'),
-        _release('v0.1.3', draft: true),
+        _release('v0.1.3-rc.1', prerelease: true),
+        _release('v0.1.3'),
+        _release('v0.1.4', draft: true),
       ];
       var requests = 0;
       final client = MockClient((request) async {
@@ -106,8 +106,8 @@ void main() {
       final first = await service.check(force: true);
       final second = await service.check();
 
-      expect(first?.version, 'v0.1.2');
-      expect(second?.version, 'v0.1.2');
+      expect(first?.version, 'v0.1.3');
+      expect(second?.version, 'v0.1.3');
       expect(requests, 1);
     },
   );

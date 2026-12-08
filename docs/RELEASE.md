@@ -19,7 +19,9 @@ Retivox remains one monorepo and one Next.js deployment with Flutter clients and
 - `/pricing`, `/downloads`, `/support`, `/privacy`, `/terms`, `/account-deletion`: public information and distribution pages.
 - `/api/public/releases`: sanitized cached release metadata for public consumers.
 
-Pricing and enabled support contact fields are read from existing platform configuration and cached briefly. Windows release assets are read from stable GitHub Releases at [SallifanNyagaka/retivox-releases](https://github.com/SallifanNyagaka/retivox-releases/releases). Configure `RETIVOX_PUBLIC_RELEASE_REPOSITORY=owner/repo` on Vercel and at native build time if the official repository changes. Set `NEXT_PUBLIC_SITE_URL` after a future domain change. Set `NEXT_PUBLIC_GOOGLE_PLAY_URL` only after the Play listing is public.
+Pricing and enabled support contact fields are read from existing platform configuration and cached briefly. Windows release assets are read from stable GitHub Releases at [SallifanNyagaka/retivox-releases](https://github.com/SallifanNyagaka/retivox-releases/releases). `RETIVOX_PUBLIC_RELEASE_REPOSITORY` may override that official source; when unset, the code uses the repository above. Release metadata and the static downloads page revalidate every 10 minutes; the public API adds at most 3 minutes of CDN caching/stale serving, keeping the expected freshness window under 15 minutes without disabling cache. Configure the override on Vercel and at native build time only if the official repository changes. Set `NEXT_PUBLIC_SITE_URL` after a future domain change. Set `NEXT_PUBLIC_GOOGLE_PLAY_URL` only after the Play listing is public.
+
+After publishing a stable release, verify both `/api/public/releases` and `/downloads` on `https://retivox.vercel.app`; both must expose the same stable tag and the API's HTTPS installer/checksum assets. The release API is the metadata source; the HTML downloads page is prerendered and relies on its 10-minute revalidation, so a `200` response alone does not prove that the rendered version has refreshed.
 
 ## Windows x64
 
@@ -46,6 +48,7 @@ The Windows client checks the public GitHub Releases API asynchronously at start
 - Keep package ID `com.retivox.retivox_client`; bump version code monotonically for every Play submission.
 - Build a signed AAB with `apps/flutter/build_mobile.ps1 -Distribution play -Target appbundle`. It requires the existing upload key values in ignored local `apps/flutter/android/key.properties`. Never commit that file or a keystore. If the original Play upload key is unavailable, stop and recover it through Play Console; do not create an unrelated key.
 - First-upload signing identity: protected outside-source JKS at `C:\Users\ADMIN\.retivox-release\retivox-upload.jks`. The matching ignored `apps/flutter/android/key.properties` is excluded from Git. Back up the JKS and both password values separately from source control.
+- Secure backup: keep two encrypted copies on separate offline media/locations. Store the keystore passphrase, key passphrase and alias (`retivox-upload`) in a password manager, separate from the encrypted key copies; do not email, commit, or place the plaintext `key.properties` beside a backup. Compare SHA-256 file hashes after each copy and verify the restored certificate using `keytool` before relying on a backup. The existing AAB signer matches this keystore; its certificate SHA-256 is `FD:2A:C1:3A:2F:CE:56:BC:88:6D:2E:50:A4:EF:15:6B:2B:F9:EF:F7:1F:E5:6C:86:67:76:B8:12:39:97:07:2C`. Confirm Play Console has this upload certificate registered before upload.
 - Verified Play AAB: `apps/flutter/build/app/outputs/bundle/release/app-release.aab`
 - AAB size: 77,285,375 bytes
 - AAB SHA-256: `9C1B54AE5B322BFC8D07D2C7C5B7AEAB7F4BBA60004147ED20C928528F2E3189`
@@ -61,7 +64,7 @@ The Windows client checks the public GitHub Releases API asynchronously at start
 
 ## Play listing readiness
 
-Draft copy, policy checklist and unresolved declaration items are in `docs/google-play-release.md`. Capture screenshots from the actual release build with synthetic data. Do not submit the draft Data safety answers until the owner confirms processor contracts, retention, business/customer data handling and the final legal contact. Account deletion must remain accessible in-app for supported accounts and via the public `/account-deletion` request page.
+Draft copy, evidence-based Data safety proposal, captured phone screenshots and unresolved owner confirmations are in `docs/google-play-release.md`. The seven additional screenshots in `docs/google-play-assets/screenshots/` were captured from the installed Android 0.1.3+2008 app using synthetic demo data. Do not submit the draft Data safety answers until the owner confirms processor contracts, retention, business/customer data handling and the final legal contact. Account deletion must remain accessible in-app for supported accounts and via the public `/account-deletion` request page.
 
 ## Vercel dependencies and future domain
 
