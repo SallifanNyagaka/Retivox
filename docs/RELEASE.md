@@ -33,12 +33,13 @@ After publishing a stable release, verify both `/api/public/releases` and `/down
 6. Use the NSIS build for commercial distribution. Older Inno Setup artifacts are historical builds.
 7. Create a stable GitHub Release tag matching the app version (for example `v0.1.0`) and attach exactly `retivox-windows-x64-{version}-setup.exe` plus its `.sha256` file. Use drafts/prereleases for testing; the website/updater ignores those.
 
-Verified publication:
+Latest verified publication:
 
-- Stable Windows release: <https://github.com/SallifanNyagaka/retivox-releases/releases/tag/v0.1.2>
-- Installer: `retivox-windows-x64-0.1.2-setup.exe`
-- Installer SHA-256: `BE11F6BC30717BB7DCCB1B2D95EB919C115BA6DBEEDDAD46DE860D805299FA0`
-- Source commit: `462774c683a9cd2a235fb46ff3fecca9f6456599`
+- Stable Windows release: <https://github.com/SallifanNyagaka/retivox-releases/releases/tag/v0.1.4>
+- Installer: `retivox-windows-x64-0.1.4-setup.exe`
+- Installer SHA-256: `F9A2321342A2257A687BA241744ADC6D6A9341D6CA5848EFAF89DE49C6EAFB6D`
+- Source commit: `0599e254258043d172efbe39fa41874ac8a52217`
+- Installed and launched from `%LOCALAPPDATA%\Retivox`; version verified as `0.1.4+2009`. Existing application data was preserved.
 - Installer signature: unsigned
 
 The Windows client checks the public GitHub Releases API asynchronously at startup and at most every 24 hours, with a manual Settings check. It caches the last result, compares semantic versions, ignores pre-releases and validates that the x64 installer URL belongs to the configured repository. It opens the official release download in the browser; it does not download, execute or silently install updates. Close the app before applying an update so an active sale is not interrupted.
@@ -57,6 +58,10 @@ The Windows client checks the public GitHub Releases API asynchronously at start
 - Branded AAB size: 77,487,047 bytes
 - Branded AAB SHA-256: `8B6F18897CB481182B4FD0EF18915C9DF8779AC98E71C0890E1F2BC202A454FC`
 - Branded AAB version: `0.1.3+2008`, target SDK `36`
+- Latest signed Play AAB (built locally; not submitted): `apps/flutter/build/app/outputs/bundle/release/app-release.aab`
+- AAB version: `0.1.4+2009`, target SDK `36`
+- AAB SHA-256: `A2E9ADBE32DF5CDE0047B3676CDDF7ED1B5314CC72542976F32E9AAEC60CC36E`
+- Upload certificate SHA-256: `FD:2A:C1:3A:2F:CE:56:BC:88:6D:2E:50:A4:EF:15:6B:2B:F9:EF:F7:1F:E5:6C:86:67:76:B8:12:39:97:07:2C` (unchanged)
 - Google Play reviewer: instruction name `Retivox Demo Business Owner`; email `dosantechs@gmail.com`; business `Retivox Demo Store`; owner role; normal web sign-in verified. Password: `C:\Users\ADMIN\.retivox-release\retivox-reviewer-credentials.txt`; do not copy it into Git or public documentation.
 - Play distribution target API is 36. The Play-only compile flag creates an access-only subscription screen, removes subscription purchase actions and the external registration link, while retaining customer checkout for physical goods/services. No Play submission or Google Play Billing has been implemented.
 - Google Play App Signing should hold the app signing key; the local protected key is only the upload key. Existing debug-signed local APKs cannot establish this identity.

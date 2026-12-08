@@ -42,7 +42,7 @@ A Retivox account and internet access are needed for account registration, cloud
   - `docs/google-play-assets/screenshots/retivox-0.1.3-sales.png`
   - `docs/google-play-assets/screenshots/retivox-0.1.3-expenses.png`
   - `docs/google-play-assets/screenshots/retivox-0.1.3-reports.png`
-- Signed Android App Bundle: `apps/flutter/build/app/outputs/bundle/release/app-release.aab`, version `0.1.3+2008`, SHA-256 `8B6F18897CB481182B4FD0EF18915C9DF8779AC98E71C0890E1F2BC202A454FC`. It is signed with the local upload certificate; verify the fingerprint against Play Console before upload.
+- Signed Android App Bundle: `apps/flutter/build/app/outputs/bundle/release/app-release.aab`, version `0.1.4+2009`, SHA-256 `A2E9ADBE32DF5CDE0047B3676CDDF7ED1B5314CC72542976F32E9AAEC60CC36E`. Its upload certificate SHA-256 remains `FD:2A:C1:3A:2F:CE:56:BC:88:6D:2E:50:A4:EF:15:6B:2B:F9:EF:F7:1F:E5:6C:86:67:76:B8:12:39:97:07:2C`; this AAB has not been submitted to Google Play.
 - Support email and phone currently displayed publicly: `dosantechs@gmail.com` and `+254115157312`. The legal service operator and postal address remain unconfirmed.
 - App access, content rating, intended audience, ads declaration and reviewer instructions still require the owner to complete the Play Console listing. Do not submit this draft.
 - App access: use the existing Retivox Demo Store reviewer account only; do not create another reviewer account. The reviewer lifetime subscription is owner-managed.
