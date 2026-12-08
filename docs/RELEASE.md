@@ -22,6 +22,14 @@ Pricing and enabled support contact fields are read from existing platform confi
 6. Use the NSIS build for commercial distribution. Older Inno Setup artifacts are historical builds.
 7. Create a stable GitHub Release tag matching the app version (for example `v0.1.0`) and attach exactly `retivox-windows-x64-{version}-setup.exe` plus its `.sha256` file. Use drafts/prereleases for testing; the website/updater ignores those.
 
+Verified publication:
+
+- Stable Windows release: <https://github.com/SallifanNyagaka/retivox-releases/releases/tag/v0.1.2>
+- Installer: `retivox-windows-x64-0.1.2-setup.exe`
+- Installer SHA-256: `BE11F6BC30717BB7DCCB1B2D95EB919C115BA6DBEEDDAD46DE860D805299FA0`
+- Source commit: `462774c683a9cd2a235fb46ff3fecca9f6456599`
+- Installer signature: unsigned
+
 The Windows client checks the public GitHub Releases API asynchronously at startup and at most every 24 hours, with a manual Settings check. It caches the last result, compares semantic versions, ignores pre-releases and validates that the x64 installer URL belongs to the configured repository. It opens the official release download in the browser; it does not download, execute or silently install updates. Close the app before applying an update so an active sale is not interrupted.
 
 ## Android / Google Play

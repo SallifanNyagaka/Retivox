@@ -12,10 +12,13 @@
 
 Record evidence for the exact commit before changing these items to verified.
 
+- Verified stable Windows release `v0.1.2` is published at <https://github.com/SallifanNyagaka/retivox-releases/releases/tag/v0.1.2>. Asset: `retivox-windows-x64-0.1.2-setup.exe`, 18,163,252 bytes, SHA-256 `BE11F6BC30717BB7DCCB1B2D95EB919C115BA6DBEEDDAD46DE860D805299FA0`, unsigned NSIS installer from source commit `462774c683a9cd2a235fb46ff3fecca9f6456599`.
+- Public downloads verification passed. `/downloads` displays the stable Windows installer and checksum links from GitHub Releases.
+- The public release metadata endpoint remains cache-sensitive and may briefly report no release immediately after publication; the public downloads page and GitHub API now expose `v0.1.2`.
 - Production marketing, web entry and legal routes passed HTTP checks. Responsive layout, signed-in navigation and installed PWA behavior require browser and device verification.
 - Account closure in installed Windows and Android builds: pending synthetic account exercise.
 - Public external support-assisted deletion: pending verified contact and delivery test.
-- Windows stable installer and official download: dedicated `SallifanNyagaka/retivox-releases` repository created for public artifacts. Installer, upgrade checks and publication remain pending.
-- Play AAB and signing report: pending a verified Play upload key. The connected Android device has version `0.1.0`, build `2006`. Upgrade must use the same Android app-signing certificate and a higher build number.
+- Windows stable installer and official download: published and publicly downloadable. Clean-machine and upgrade verification remain pending.
+- Play AAB and signing report: pending the existing Play upload key or approved first-key decision. No `key.properties`, JKS or keystore exists in the workspace. The Android local APK is signed with the existing debug identity and is not a Play upload artifact.
 - GitHub reports that the source repository is currently public. A visibility change requires owner confirmation before changing the existing repository and deployment access.
 - Play submission: listing draft exists in `docs/google-play-release.md`. Feature graphic, genuine release screenshots, final Data safety answers, reviewer access and owner confirmations are pending.
