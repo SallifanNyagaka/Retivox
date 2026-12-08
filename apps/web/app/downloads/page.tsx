@@ -5,6 +5,7 @@ import styles from '../../components/public/public-site.module.css'
 import { getLatestWindowsRelease } from '../../lib/public-site'
 
 export const metadata: Metadata = { title: 'Downloads', description: 'Use the Retivox web app and check current Windows and Android availability.' }
+export const revalidate = 600
 
 export default async function DownloadsPage() {
   const release = await getLatestWindowsRelease()

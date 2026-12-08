@@ -1,6 +1,7 @@
 ﻿import 'server-only'
 
 import { unstable_cache } from 'next/cache'
+import { windowsReleaseRevalidateSeconds } from './public-release-cache'
 import { createServiceRoleClient } from './supabase/admin'
 
 export type PublicPlan = {
@@ -118,7 +119,7 @@ export const getLatestWindowsRelease = unstable_cache(async (): Promise<WindowsR
   try {
     const response = await fetch(`https://api.github.com/repos/${repository}/releases?per_page=20`, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Retivox-release-metadata' },
-      next: { revalidate: 3600 },
+      next: { revalidate: windowsReleaseRevalidateSeconds },
     })
     if (!response.ok) return null
     const releases: unknown = await response.json()
@@ -160,4 +161,4 @@ export const getLatestWindowsRelease = unstable_cache(async (): Promise<WindowsR
     return null
   }
   return null
-}, ['retivox-windows-release-v1'], { revalidate: 3600 })
+}, ['retivox-windows-release-v1'], { revalidate: windowsReleaseRevalidateSeconds })
