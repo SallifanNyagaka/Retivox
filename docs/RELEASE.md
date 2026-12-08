@@ -41,6 +41,7 @@ The Windows client checks the public GitHub Releases API asynchronously at start
 - AAB size: 77,285,375 bytes
 - AAB SHA-256: `9C1B54AE5B322BFC8D07D2C7C5B7AEAB7F4BBA60004147ED20C928528F2E3189`
 - AAB version: `0.1.2+2007`, target SDK `36`
+- Google Play reviewer: instruction name `Retivox Demo Business Owner`; email `dosantechs@gmail.com`; business `Retivox Demo Store`; owner role; normal web sign-in verified. Password: `C:\Users\ADMIN\.retivox-release\retivox-reviewer-credentials.txt`; do not copy it into Git or public documentation.
 - Play distribution target API is 36. The Play-only compile flag creates an access-only subscription screen, removes subscription purchase actions and the external registration link, while retaining customer checkout for physical goods/services. No Play submission or Google Play Billing has been implemented.
 - Google Play App Signing should hold the app signing key; the local protected key is only the upload key. Existing debug-signed local APKs cannot establish this identity.
 - The Android release APK may be built for controlled local testing, but Play publication requires the signed AAB and completed policy/reviewer materials.
