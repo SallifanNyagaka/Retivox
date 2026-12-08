@@ -359,7 +359,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(width: 8),
                     Text(
                       checking
-                          ? 'Checking connectionâ€¦'
+                          ? 'Checking connection…'
                           : showOnlineFields
                           ? _isOnline
                                 ? 'Online sign-in'

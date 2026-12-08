@@ -37,7 +37,7 @@ class RoleHomeScreen extends StatelessWidget {
       builder: (context) => AlertDialog(
         title: const Text('Sign out on this computer?'),
         content: const Text(
-          'Signing out removes this accountâ€™s offline PIN access. Saved sales remain encrypted and will be available for sync after the account signs in online again.',
+          'Signing out removes this account’s offline PIN access. Saved sales remain encrypted and will be available for sync after the account signs in online again.',
         ),
         actions: [
           TextButton(

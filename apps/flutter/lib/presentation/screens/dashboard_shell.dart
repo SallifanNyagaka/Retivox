@@ -193,7 +193,7 @@ class _DashboardShellState extends State<DashboardShell> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Some saved changes remain queued: ${failures.join(' Â· ')}',
+            'Some saved changes remain queued: ${failures.join(' · ')}',
           ),
         ),
       );
@@ -899,7 +899,7 @@ class _TopPanel extends StatelessWidget {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
               SizedBox(width: 16),
-              Expanded(child: Text('Loading notificationsâ€¦')),
+              Expanded(child: Text('Loading notifications…')),
             ],
           ),
         ),
@@ -927,7 +927,7 @@ class _TopPanel extends StatelessWidget {
                   Expanded(
                     child: Text(
                       unread > 0
-                          ? 'Notifications Â· $unread unread'
+                          ? 'Notifications · $unread unread'
                           : 'Notifications',
                     ),
                   ),
@@ -958,7 +958,7 @@ class _TopPanel extends StatelessWidget {
                 width: 500,
                 height: 430,
                 child: notices.isEmpty
-                    ? const Center(child: Text('Youâ€™re all caught up.'))
+                    ? const Center(child: Text('You’re all caught up.'))
                     : ListView.separated(
                         itemCount: notices.length,
                         separatorBuilder: (_, _) => const Divider(height: 1),
@@ -1330,7 +1330,7 @@ class _PendingSalesDialogState extends State<_PendingSalesDialog> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    '${_sales.length} local sale${_sales.length == 1 ? '' : 's'} Â· Records stay on this device until synced or cancelled.',
+                    '${_sales.length} local sale${_sales.length == 1 ? '' : 's'} · Records stay on this device until synced or cancelled.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   if (_error != null) ...[
@@ -1365,7 +1365,7 @@ class _PendingSalesDialogState extends State<_PendingSalesDialog> {
                                   Expanded(
                                     child: Text(
                                       sale.payloadReadable
-                                          ? '${widget.user.currency} ${sale.totalAmount.toStringAsFixed(2)} Â· ${sale.paymentMethod.replaceAll('_', ' ')}'
+                                          ? '${widget.user.currency} ${sale.totalAmount.toStringAsFixed(2)} · ${sale.paymentMethod.replaceAll('_', ' ')}'
                                           : 'Amount and items unavailable',
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w700,
@@ -1385,7 +1385,7 @@ class _PendingSalesDialogState extends State<_PendingSalesDialog> {
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                '${branch?.name ?? 'Store'} Â· ${DateTime.tryParse(sale.recordedAt)?.toLocal() ?? sale.recordedAt} Â· ${sale.receiptNumber}',
+                                '${branch?.name ?? 'Store'} · ${DateTime.tryParse(sale.recordedAt)?.toLocal() ?? sale.recordedAt} · ${sale.receiptNumber}',
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                               if (sale.payloadReadable && sale.items.isNotEmpty)

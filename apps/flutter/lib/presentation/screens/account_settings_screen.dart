@@ -175,7 +175,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                 leading: const Icon(Icons.logout),
                 title: const Text('Sign out'),
                 subtitle: const Text(
-                  'Signing out clears this accountâ€™s offline access on this computer.',
+                  'Signing out clears this account’s offline access on this computer.',
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: widget.onSignOut,
@@ -403,7 +403,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                             )
                           : const Icon(Icons.sync),
                       label: Text(
-                        syncing ? 'Syncing saved salesâ€¦' : 'Sync pending sales',
+                        syncing ? 'Syncing saved sales…' : 'Sync pending sales',
                       ),
                     ),
                   ],
@@ -573,8 +573,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
         const SizedBox(width: 8),
         Text(
           snapshot.isCached
-              ? 'Showing saved account information${timestamp == null ? '' : ' Â· last refreshed ${DateFormat.yMMMd().add_jm().format(timestamp)}'}'
-              : 'Showing latest account information${timestamp == null ? '' : ' Â· refreshed ${DateFormat.yMMMd().add_jm().format(timestamp)}'}',
+              ? 'Showing saved account information${timestamp == null ? '' : ' · last refreshed ${DateFormat.yMMMd().add_jm().format(timestamp)}'}'
+              : 'Showing latest account information${timestamp == null ? '' : ' · refreshed ${DateFormat.yMMMd().add_jm().format(timestamp)}'}',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
@@ -1008,7 +1008,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
         SizedBox(width: 140, child: Text(label)),
         Expanded(
           child: SelectableText(
-            rawValue == null || rawValue.trim().isEmpty ? 'â€”' : rawValue,
+            rawValue == null || rawValue.trim().isEmpty ? '—' : rawValue,
           ),
         ),
       ],
@@ -1016,7 +1016,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   );
 
   String _capitalize(String? value) {
-    if (value == null || value.isEmpty) return 'â€”';
+    if (value == null || value.isEmpty) return '—';
     return value[0].toUpperCase() + value.substring(1);
   }
 }

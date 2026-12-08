@@ -103,12 +103,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   leading: const Icon(Icons.report_gmailerrorred_outlined),
                   title: Text(
                     '${report['product_name'] ?? 'Product'}'
-                    ' Â· ${report['quantity_in_uom'] ?? 'â€”'} ${report['uom_name'] ?? ''}',
+                    ' · ${report['quantity_in_uom'] ?? '—'} ${report['uom_name'] ?? ''}',
                   ),
                   subtitle: Text(
                     '${report['branch_name'] ?? 'Branch'}'
-                    ' Â· ${report['reporter_name'] ?? 'Team member'}'
-                    ' Â· ${(report['loss_type']?.toString() ?? 'other').replaceAll('_', ' ')}'
+                    ' · ${report['reporter_name'] ?? 'Team member'}'
+                    ' · ${(report['loss_type']?.toString() ?? 'other').replaceAll('_', ' ')}'
                     '\n${report['reason'] ?? ''}',
                   ),
                   isThreeLine: true,
@@ -171,7 +171,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      '${report['branch_name'] ?? 'Branch'} Â· '
+                      '${report['branch_name'] ?? 'Branch'} · '
                       '${report['product_name'] ?? 'Product'}',
                     ),
                     if (!reject) ...[
@@ -751,7 +751,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                         });
                       }
                     },
-              child: Text(saving ? 'Savingâ€¦' : 'Save payment'),
+              child: Text(saving ? 'Saving…' : 'Save payment'),
             ),
           ],
         ),
@@ -1332,8 +1332,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
         Expanded(
           child: Text(
             snapshot.isCached
-                ? 'Showing saved ${_periodLabel(_period).toLowerCase()} data${timestamp == null ? '' : ' Â· last refreshed ${DateFormat.yMMMd().add_jm().format(timestamp)}'}'
-                : 'Showing latest ${_periodLabel(_period).toLowerCase()} data${timestamp == null ? '' : ' Â· refreshed ${DateFormat.yMMMd().add_jm().format(timestamp)}'}',
+                ? 'Showing saved ${_periodLabel(_period).toLowerCase()} data${timestamp == null ? '' : ' · last refreshed ${DateFormat.yMMMd().add_jm().format(timestamp)}'}'
+                : 'Showing latest ${_periodLabel(_period).toLowerCase()} data${timestamp == null ? '' : ' · refreshed ${DateFormat.yMMMd().add_jm().format(timestamp)}'}',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
@@ -1365,15 +1365,15 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   leading: const Icon(Icons.account_balance_outlined),
                   title: Text(
                     '${_nested(deposit['branches'])?['name'] ?? 'Branch'}'
-                    ' Â· ${_date(deposit['deposit_date'])}'
-                    ' Â· ${currency.format(_number(deposit['amount']))}',
+                    ' · ${_date(deposit['deposit_date'])}'
+                    ' · ${currency.format(_number(deposit['amount']))}',
                   ),
                   subtitle: Text(
-                    'Reference: ${deposit['deposit_reference'] ?? 'â€”'}'
-                    ' Â· Expected: ${currency.format(_number(deposit['expected_cash_amount']))}'
-                    ' Â· Variance: ${currency.format(_number(deposit['variance_amount']))}'
+                    'Reference: ${deposit['deposit_reference'] ?? '—'}'
+                    ' · Expected: ${currency.format(_number(deposit['expected_cash_amount']))}'
+                    ' · Variance: ${currency.format(_number(deposit['variance_amount']))}'
                     '\n${deposit['status'] ?? 'pending'}'
-                    '${deposit['review_note'] == null ? '' : ' Â· ${deposit['review_note']}'}',
+                    '${deposit['review_note'] == null ? '' : ' · ${deposit['review_note']}'}',
                   ),
                   isThreeLine: true,
                   trailing:
@@ -1510,9 +1510,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   ),
                   subtitle: Text(
                     '${_nested(template['branches'])?['name'] ?? 'Business-wide'}'
-                    ' Â· Day ${template['due_day']}'
-                    ' Â· ${currency.format(_number(template['default_amount']))}'
-                    ' Â· ${template['is_active'] == true ? 'Active' : 'Paused'}',
+                    ' · Day ${template['due_day']}'
+                    ' · ${currency.format(_number(template['default_amount']))}'
+                    ' · ${template['is_active'] == true ? 'Active' : 'Paused'}',
                   ),
                   trailing: TextButton(
                     onPressed: () =>
@@ -1540,7 +1540,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   ),
                   subtitle: Text(
                     'Due ${_date(instance['due_on'])}'
-                    ' Â· ${currency.format(_number(instance['amount']))}',
+                    ' · ${currency.format(_number(instance['amount']))}',
                   ),
                   trailing: Wrap(
                     spacing: 4,
@@ -2137,7 +2137,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
 
   String _date(Object? value) {
     final date = DateTime.tryParse(value?.toString() ?? '');
-    return date == null ? 'â€”' : DateFormat.yMMMd().format(date.toLocal());
+    return date == null ? '—' : DateFormat.yMMMd().format(date.toLocal());
   }
 
   String _periodLabel(String period) => switch (period) {

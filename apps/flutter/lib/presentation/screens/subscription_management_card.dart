@@ -430,7 +430,7 @@ class _SubscriptionManagementCardState
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '${_planName(plans, activePlan)} Â· ${business?['subscription_status'] ?? subscription?['status'] ?? 'Unknown status'}',
+                  '${_planName(plans, activePlan)} · ${business?['subscription_status'] ?? subscription?['status'] ?? 'Unknown status'}',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 if (subscription?['current_period_end'] != null) ...[
@@ -442,7 +442,7 @@ class _SubscriptionManagementCardState
                 if (subscription?['next_plan_key'] != null) ...[
                   const SizedBox(height: 4),
                   Text(
-                    'Pending plan: ${_planName(plans, subscription!['next_plan_key'].toString())} Â· awaits payment verification.',
+                    'Pending plan: ${_planName(plans, subscription!['next_plan_key'].toString())} · awaits payment verification.',
                   ),
                 ],
                 const Divider(height: 28),
@@ -716,7 +716,7 @@ class _SubscriptionManagementCardState
                   selected == null
                       ? 'Choose a plan to view the payment amount.'
                       : credit > 0
-                      ? 'Plan price: ${_formatMoney(amount, currency)}  Â·  Unused subscription credit: âˆ’${_formatMoney(credit, currency)}  Â·  Amount due: ${_formatMoney(amountDue, currency)}'
+                      ? 'Plan price: ${_formatMoney(amount, currency)}  ·  Unused subscription credit: −${_formatMoney(credit, currency)}  ·  Amount due: ${_formatMoney(amountDue, currency)}'
                       : 'Amount due: ${_formatMoney(amountDue, currency)}',
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
@@ -822,10 +822,10 @@ class _SubscriptionManagementCardState
             : Icons.schedule_outlined,
       ),
       title: Text(
-        '${_formatMoney(amount, payment['currency']?.toString() ?? widget.user.currency)} Â· ${payment['plan_key'] ?? 'Plan'}',
+        '${_formatMoney(amount, payment['currency']?.toString() ?? widget.user.currency)} · ${payment['plan_key'] ?? 'Plan'}',
       ),
       subtitle: Text(
-        '${payment['payment_method'] ?? 'Payment'} Â· ${payment['reference_code'] ?? 'â€”'} Â· ${payment['status'] ?? 'pending'}',
+        '${payment['payment_method'] ?? 'Payment'} · ${payment['reference_code'] ?? '—'} · ${payment['status'] ?? 'pending'}',
       ),
       trailing: Text(_formatDate(payment['submitted_at'])),
       isThreeLine: true,
@@ -848,7 +848,7 @@ class _SubscriptionManagementCardState
 
   static String _formatDate(dynamic value) {
     final date = DateTime.tryParse(value?.toString() ?? '');
-    return date == null ? 'â€”' : DateFormat.yMMMd().format(date.toLocal());
+    return date == null ? '—' : DateFormat.yMMMd().format(date.toLocal());
   }
 
   static String _formatMoney(double value, String currency) {
