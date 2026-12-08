@@ -19,6 +19,7 @@ Record evidence for the exact commit before changing these items to verified.
 - Account closure in installed Windows and Android builds: pending synthetic account exercise.
 - Public external support-assisted deletion: pending verified contact and delivery test.
 - Windows stable installer and official download: published and publicly downloadable. Clean-machine and upgrade verification remain pending.
-- Play AAB and signing report: pending the existing Play upload key or approved first-key decision. No `key.properties`, JKS or keystore exists in the workspace. The Android local APK is signed with the existing debug identity and is not a Play upload artifact.
+- A Play upload keystore was generated for the first upload and stored outside the source repository. The secure `key.properties` file is ignored by Git. AAB: `apps/flutter/build/app/outputs/bundle/release/app-release.aab`, 77,285,375 bytes, SHA-256 `9C1B54AE5B322BFC8D07D2C7C5B7AEAB7F4BBA60004147ED20C928528F2E3189`, version `0.1.2`, version code `2007`, target SDK `36`, signed upload certificate `CN=Retivox, OU=Mobile, O=Retivox, L=Nairobi, ST=Nairobi, C=KE`.
+- The Android local APK is signed with the existing debug identity and is not a Play upload artifact. Google Play upload and App Signing acceptance remain pending.
 - GitHub reports that the source repository is currently public. A visibility change requires owner confirmation before changing the existing repository and deployment access.
 - Play submission: listing draft exists in `docs/google-play-release.md`. Feature graphic, genuine release screenshots, final Data safety answers, reviewer access and owner confirmations are pending.

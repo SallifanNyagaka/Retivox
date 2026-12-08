@@ -36,6 +36,11 @@ The Windows client checks the public GitHub Releases API asynchronously at start
 
 - Keep package ID `com.retivox.retivox_client`; bump version code monotonically for every Play submission.
 - Build a signed AAB with `apps/flutter/build_mobile.ps1 -Distribution play -Target appbundle`. It requires the existing upload key values in ignored local `apps/flutter/android/key.properties`. Never commit that file or a keystore. If the original Play upload key is unavailable, stop and recover it through Play Console; do not create an unrelated key.
+- First-upload signing identity: protected outside-source JKS at `C:\Users\ADMIN\.retivox-release\retivox-upload.jks`. The matching ignored `apps/flutter/android/key.properties` is excluded from Git. Back up the JKS and both password values separately from source control.
+- Verified Play AAB: `apps/flutter/build/app/outputs/bundle/release/app-release.aab`
+- AAB size: 77,285,375 bytes
+- AAB SHA-256: `9C1B54AE5B322BFC8D07D2C7C5B7AEAB7F4BBA60004147ED20C928528F2E3189`
+- AAB version: `0.1.2+2007`, target SDK `36`
 - Play distribution target API is 36. The Play-only compile flag creates an access-only subscription screen, removes subscription purchase actions and the external registration link, while retaining customer checkout for physical goods/services. No Play submission or Google Play Billing has been implemented.
 - Google Play App Signing should hold the app signing key; the local protected key is only the upload key. Existing debug-signed local APKs cannot establish this identity.
 - The Android release APK may be built for controlled local testing, but Play publication requires the signed AAB and completed policy/reviewer materials.
