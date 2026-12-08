@@ -18,8 +18,7 @@ export default async function PublicSiteShell({ children }: { children: ReactNod
       <header className={styles.header}>
         <div className={`${styles.container} ${styles.headerInner}`}>
           <Link href="/" className={styles.brand} aria-label="Retivox home">
-            <img src="/retivox-icon.svg" alt="" width="36" height="36" />
-            <span>Retivox</span>
+            <img src="/retivox-logo.png" alt="Retivox" width="149" height="36" />
           </Link>
           <nav className={styles.nav} aria-label="Main navigation">
             {nav.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}
@@ -34,7 +33,7 @@ export default async function PublicSiteShell({ children }: { children: ReactNod
       <footer className={styles.footer}>
         <div className={`${styles.container} ${styles.footerGrid}`}>
           <div>
-            <Link href="/" className={styles.brand}><img src="/retivox-icon.svg" alt="" width="32" height="32" /><span>Retivox</span></Link>
+            <Link href="/" className={styles.brand}><img src="/retivox-logo.png" alt="Retivox" width="133" height="32" /></Link>
             <p className={styles.muted}>Sales, stock and business operations in one workspace, with offline support for day-to-day work.</p>
             {contacts.message ? <p className={styles.muted}>{contacts.message}</p> : null}
           </div>

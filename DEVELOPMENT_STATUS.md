@@ -3,6 +3,7 @@
 ## Release provenance
 
 - Source baseline for the consolidation is GitHub main `26b1ab2` plus distribution commit `8facbc0`. The latter contains the mainline account lifecycle, platform layout and Daraja callback fixes. The older local main at `32ef49f` had uncommitted work and a separate variant of the overview change. The release variant already includes conditional sections, card navigation and narrow-screen layout.
+- The approved Retivox icon pack was extracted and verified. Standalone symbol masters, Android legacy/adaptive resources, Windows ICO, PWA icons and web/favicon assets are being integrated for version `0.1.3+2008`.
 - The release website was previewed on `8facbc0` while production was on `26b1ab2`. GitHub main advanced to `b0fc2a8` and Vercel recorded a successful production deployment from that commit. Unauthenticated HTTP checks verified the marketing home, pricing, downloads, support, privacy, terms and account deletion pages on `retivox.vercel.app`. The `/app` response uses the Next.js browser redirect to `/login`.
 - The Windows 0.1.1 build script omitted the lifecycle define. Standard Android packaging omitted it as well. The release scripts now share lifecycle and provenance defines. Settings distinguishes build configuration from the password session requirement and the server remains responsible for closure authorization.
 - Migration 140 is recorded as applied on 2026-12-02 in the schema ledger. Production closure must be checked with a synthetic owner before release. No database changes are part of this fix.

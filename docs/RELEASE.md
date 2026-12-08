@@ -2,6 +2,15 @@
 
 Retivox remains one monorepo and one Next.js deployment with Flutter clients and the existing Supabase backend. The Next.js root route is the public website; `/app` enters the web application at `/login`. Existing platform, authentication, API, callback and PWA routes remain on the same origin. The PWA manifest starts at `/login` so the public home page does not replace an installed business app's start screen.
 
+## Approved branding
+
+- Master assets: `release-assets/icon-pack/`
+- Google Play icon: `docs/google-play-assets/retivox-icon-512.png`
+- Feature graphic: `docs/google-play-assets/retivox-feature-graphic.png`
+- Android launcher/adaptive resources: `apps/flutter/android/app/src/main/res/`
+- Windows ICO: `apps/flutter/windows/runner/resources/app_icon.ico`
+- PWA and web icons: `apps/web/public/`
+
 ## Public routes
 
 - `/`: marketing site.
