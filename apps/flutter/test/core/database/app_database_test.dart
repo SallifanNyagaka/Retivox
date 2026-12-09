@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Variable;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:retivox_client/core/database/app_database.dart';
@@ -14,6 +15,42 @@ void main() {
 
   tearDown(() async {
     await database.close();
+  });
+
+  test('startup completes when a prior create left existing account data', () async {
+    final partialDatabase = AppDatabase(
+      executor: NativeDatabase.memory(
+        setup: (database) {
+          database.execute('''
+              CREATE TABLE local_accounts (
+                account_id TEXT PRIMARY KEY NOT NULL,
+                encrypted_profile TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+              )
+            ''');
+          database.execute(
+            "INSERT INTO local_accounts VALUES ('account-1', 'encrypted-profile', '2026-01-01')",
+          );
+        },
+      ),
+    );
+    try {
+      await partialDatabase.customSelect('SELECT 1').getSingle();
+
+      expect(await partialDatabase.readPreference('dark_mode'), isNull);
+      final accounts = await partialDatabase
+          .customSelect(
+            'SELECT encrypted_profile FROM local_accounts WHERE account_id = ?',
+            variables: [const Variable<String>('account-1')],
+          )
+          .get();
+      expect(
+        accounts.single.read<String>('encrypted_profile'),
+        'encrypted-profile',
+      );
+    } finally {
+      await partialDatabase.close();
+    }
   });
 
   test('sales stay pending until explicitly marked synced', () async {

@@ -15,14 +15,14 @@ class AppDatabase extends GeneratedDatabase {
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (_) async {
       await customStatement('''
-            CREATE TABLE local_accounts (
+            CREATE TABLE IF NOT EXISTS local_accounts (
               account_id TEXT PRIMARY KEY NOT NULL,
               encrypted_profile TEXT NOT NULL,
               updated_at TEXT NOT NULL
             )
           ''');
       await customStatement('''
-            CREATE TABLE cached_data (
+            CREATE TABLE IF NOT EXISTS cached_data (
               account_id TEXT NOT NULL,
               cache_key TEXT NOT NULL,
               encrypted_payload TEXT NOT NULL,
@@ -31,7 +31,7 @@ class AppDatabase extends GeneratedDatabase {
             )
           ''');
       await customStatement('''
-            CREATE TABLE offline_sales (
+            CREATE TABLE IF NOT EXISTS offline_sales (
               local_id TEXT PRIMARY KEY NOT NULL,
               account_id TEXT NOT NULL,
               branch_id TEXT NOT NULL,
@@ -44,16 +44,16 @@ class AppDatabase extends GeneratedDatabase {
             )
           ''');
       await customStatement(
-        'CREATE INDEX offline_sales_account_status ON offline_sales(account_id, status, recorded_at)',
+        'CREATE INDEX IF NOT EXISTS offline_sales_account_status ON offline_sales(account_id, status, recorded_at)',
       );
       await customStatement('''
-            CREATE TABLE app_preferences (
+            CREATE TABLE IF NOT EXISTS app_preferences (
               preference_key TEXT PRIMARY KEY NOT NULL,
               preference_value TEXT NOT NULL
             )
           ''');
       await customStatement('''
-            CREATE TABLE offline_sale_sync_locks (
+            CREATE TABLE IF NOT EXISTS offline_sale_sync_locks (
               account_id TEXT PRIMARY KEY NOT NULL,
               owner_id TEXT NOT NULL,
               expires_at TEXT NOT NULL
@@ -121,7 +121,7 @@ class AppDatabase extends GeneratedDatabase {
 
   Future<void> _createProductBarcodeIndex() async {
     await customStatement('''
-      CREATE TABLE product_barcode_index (
+      CREATE TABLE IF NOT EXISTS product_barcode_index (
         account_id TEXT NOT NULL,
         branch_id TEXT NOT NULL,
         barcode_hash TEXT NOT NULL,
