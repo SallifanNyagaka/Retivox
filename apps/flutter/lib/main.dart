@@ -35,7 +35,6 @@ Future<void> main(List<String> arguments) async {
   // file lock that prevents the scheduled sync instance and POS from coexisting.
 
   final database = AppDatabase();
-  await database.customSelect('SELECT 1').getSingle();
 
   final offlineVault = OfflineAccountVault(
     database: database,
