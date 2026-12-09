@@ -494,7 +494,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       : Text(showOnlineFields ? 'Sign in' : 'Unlock offline'),
                 ),
                 const SizedBox(height: 8),
-                if (!retivoxPlayStoreDistribution)
+                if (shouldShowAccountRegistration(
+                  playStoreDistribution: retivoxPlayStoreDistribution,
+                  platform: defaultTargetPlatform,
+                ))
                   OutlinedButton.icon(
                     onPressed: _isBusy ? null : _startAccountRegistration,
                     icon: const Icon(Icons.person_add_alt_1_outlined),

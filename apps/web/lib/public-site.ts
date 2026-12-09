@@ -4,6 +4,15 @@ import { unstable_cache } from 'next/cache'
 import { windowsReleaseRevalidateSeconds } from './public-release-cache'
 import { createServiceRoleClient } from './supabase/admin'
 
+const officialGooglePlayUrl = 'https://play.google.com/store/apps/details?id=com.retivox.retivox_client'
+
+export function getGooglePlayUrl() {
+  const configuredUrl = process.env.NEXT_PUBLIC_GOOGLE_PLAY_URL?.trim()
+  return configuredUrl?.startsWith('https://play.google.com/store/apps/')
+    ? configuredUrl
+    : officialGooglePlayUrl
+}
+
 export type PublicPlan = {
   plan_key: string
   name: string

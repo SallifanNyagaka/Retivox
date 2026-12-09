@@ -1,6 +1,14 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 const retivoxPlayStoreDistribution = bool.fromEnvironment('RETIVOX_PLAY_DISTRIBUTION');
+
+bool shouldShowAccountRegistration({
+  required bool playStoreDistribution,
+  required TargetPlatform platform,
+}) =>
+    !playStoreDistribution || platform == TargetPlatform.android;
 
 const _supabaseUrlFromBuild = String.fromEnvironment('SUPABASE_URL');
 const _supabaseKeyFromBuild = String.fromEnvironment(

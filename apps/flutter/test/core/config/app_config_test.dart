@@ -1,9 +1,30 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:retivox_client/core/config/app_config.dart';
 
 void main() {
+  test('shows account registration for Android Play builds', () {
+    expect(
+      shouldShowAccountRegistration(
+        playStoreDistribution: true,
+        platform: TargetPlatform.android,
+      ),
+      isTrue,
+    );
+  });
+
+  test('keeps account registration hidden for non-Android Play builds', () {
+    expect(
+      shouldShowAccountRegistration(
+        playStoreDistribution: true,
+        platform: TargetPlatform.windows,
+      ),
+      isFalse,
+    );
+  });
+
   late Directory directory;
   late File envFile;
 

@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import PublicSiteShell from '../components/public/PublicSiteShell'
 import styles from '../components/public/public-site.module.css'
-import { formatPublicPrice, getPublicSiteData } from '../lib/public-site'
+import { formatPublicPrice, getGooglePlayUrl, getPublicSiteData } from '../lib/public-site'
 
 export const revalidate = 300
 export const metadata: Metadata = {
@@ -26,6 +26,7 @@ const features = [
 export default async function MarketingHomePage() {
   const { plans } = await getPublicSiteData()
   const purchasablePlans = plans.filter((plan) => plan.plan_key !== 'trial')
+  const googlePlayUrl = getGooglePlayUrl()
   return <PublicSiteShell>
     <section className={styles.hero}>
       <div className={`${styles.container} ${styles.heroGrid}`}>
@@ -36,6 +37,7 @@ export default async function MarketingHomePage() {
           <div className={styles.heroActions}>
             <Link className={styles.buttonPrimary} href="/register">Start free trial</Link>
             <Link className={styles.buttonSecondary} href="/downloads">Explore Retivox</Link>
+            <a className={styles.buttonSecondary} href={googlePlayUrl} target="_blank" rel="noreferrer">Get it on Google Play</a>
           </div>
           <p className={styles.note}>Use the web app, or check current desktop and Android availability.</p>
         </div>
